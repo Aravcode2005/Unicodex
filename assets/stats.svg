@@ -1,39 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="190" viewBox="0 0 1200 190" role="img" aria-label="1.0 MB kernel, 1 binary rootfs, about 5 seconds to an answer, 0 percent idle CPU">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="210" viewBox="0 0 1200 210" role="img" aria-label="1.0 MB kernel, 1 binary userspace, about 5 seconds to an answer, 0 percent idle CPU">
   <defs>
-    <linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset="1" stop-color="#818cf8"/></linearGradient>
-    <linearGradient id="i" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#818cf8"/><stop offset="1" stop-color="#c084fc"/></linearGradient>
-    <linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f472b6"/><stop offset="1" stop-color="#fb923c"/></linearGradient>
-    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#34d399"/></linearGradient>
+    <filter id="sh" x="-10%" y="-15%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#3c4043" flood-opacity=".22"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#3c4043" flood-opacity=".12"/>
+    </filter>
     <style>
-      text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
-      .big { font-size: 54px; font-weight: 800; } .lab { font-size: 15px; fill: #cbd5e1; letter-spacing: 1px; }
-      .sub { font-size: 12px; fill: #64748b; }
-      .tile { animation: rise .9s cubic-bezier(.2,.8,.2,1) both; }
-      @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+      text { font-family: "Google Sans", "Product Sans", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .big { font-size: 58px; font-weight: 700; } .unit { font-size: 26px; font-weight: 500; }
+      .lab { font-size: 15px; fill: #202124; font-weight: 500; letter-spacing: .5px; }
+      .sub { font-size: 13px; fill: #5f6368; }
+      .tile { animation: rise .8s cubic-bezier(.2,.8,.2,1) both; }
+      @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
     </style>
   </defs>
-  <g class="tile" style="animation-delay:.0s">
-    <rect x="6" y="10" width="282" height="170" rx="16" fill="#0b1020" stroke="url(#t)" stroke-opacity=".7"/>
-    <text x="30" y="88" class="big" fill="url(#t)">1.0<tspan font-size="28"> MB</tspan></text>
-    <text x="30" y="124" class="lab">KERNEL IMAGE</text>
-    <text x="30" y="150" class="sub">elfloader_qemu-x86_64</text>
+  <g class="tile">
+    <g filter="url(#sh)"><rect x="10" y="14" width="276" height="176" rx="16" fill="#fff"/></g>
+    <rect x="10" y="14" width="276" height="8" rx="4" fill="#4285F4"/>
+    <text x="34" y="96" class="big" fill="#4285F4">1.0<tspan class="unit" dx="6">MB</tspan></text>
+    <text x="34" y="134" class="lab">Kernel image</text>
+    <text x="34" y="160" class="sub">elfloader_qemu-x86_64</text>
   </g>
   <g class="tile" style="animation-delay:.12s">
-    <rect x="310" y="10" width="282" height="170" rx="16" fill="#0b1020" stroke="url(#i)" stroke-opacity=".7"/>
-    <text x="334" y="88" class="big" fill="url(#i)">1<tspan font-size="28"> binary</tspan></text>
-    <text x="334" y="124" class="lab">ENTIRE USERSPACE</text>
-    <text x="334" y="150" class="sub">no shell · no init · no libc</text>
+    <g filter="url(#sh)"><rect x="314" y="14" width="276" height="176" rx="16" fill="#fff"/></g>
+    <rect x="314" y="14" width="276" height="8" rx="4" fill="#EA4335"/>
+    <text x="338" y="96" class="big" fill="#EA4335">1<tspan class="unit" dx="8">binary</tspan></text>
+    <text x="338" y="134" class="lab">Entire userspace</text>
+    <text x="338" y="160" class="sub">no shell · no init · no distro</text>
   </g>
   <g class="tile" style="animation-delay:.24s">
-    <rect x="614" y="10" width="282" height="170" rx="16" fill="#0b1020" stroke="url(#p)" stroke-opacity=".7"/>
-    <text x="638" y="88" class="big" fill="url(#p)">~5<tspan font-size="28"> s</tspan></text>
-    <text x="638" y="124" class="lab">PROMPT → ANSWER</text>
-    <text x="638" y="150" class="sub">boot → TUI ready in ~10 s</text>
+    <g filter="url(#sh)"><rect x="618" y="14" width="276" height="176" rx="16" fill="#fff"/></g>
+    <rect x="618" y="14" width="276" height="8" rx="4" fill="#FBBC05"/>
+    <text x="642" y="96" class="big" fill="#F29900">~5<tspan class="unit" dx="6">s</tspan></text>
+    <text x="642" y="134" class="lab">Prompt → answer</text>
+    <text x="642" y="160" class="sub">boot → TUI ready in ~10 s</text>
   </g>
   <g class="tile" style="animation-delay:.36s">
-    <rect x="918" y="10" width="276" height="170" rx="16" fill="#0b1020" stroke="url(#a)" stroke-opacity=".7"/>
-    <text x="942" y="88" class="big" fill="url(#a)">0<tspan font-size="28"> %</tspan></text>
-    <text x="942" y="124" class="lab">IDLE CPU</text>
-    <text x="942" y="150" class="sub">was 100 % · 78k fake sleeps</text>
+    <g filter="url(#sh)"><rect x="922" y="14" width="268" height="176" rx="16" fill="#fff"/></g>
+    <rect x="922" y="14" width="268" height="8" rx="4" fill="#34A853"/>
+    <text x="946" y="96" class="big" fill="#34A853">0<tspan class="unit" dx="6">%</tspan></text>
+    <text x="946" y="134" class="lab">Idle CPU</text>
+    <text x="946" y="160" class="sub">was 100 % · 78k fake sleeps</text>
   </g>
 </svg>

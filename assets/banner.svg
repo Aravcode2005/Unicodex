@@ -1,59 +1,53 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-label="Unicodex: an AI coding agent on a 1 MB unikernel">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-label="Unicodex: an AI coding agent on a 1 MB unikernel">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#05060a"/>
-      <stop offset="0.55" stop-color="#0b1020"/>
-      <stop offset="1" stop-color="#140a24"/>
-    </linearGradient>
-    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#5eead4"/>
-      <stop offset="0.5" stop-color="#818cf8"/>
-      <stop offset="1" stop-color="#f472b6"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.5">
-      <stop offset="0" stop-color="#818cf8" stop-opacity="0.35"/>
-      <stop offset="1" stop-color="#818cf8" stop-opacity="0"/>
-    </radialGradient>
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.04"/>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.6" fill="#dadce0"/>
     </pattern>
+    <filter id="sh" x="-10%" y="-30%" width="120%" height="180%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#3c4043" flood-opacity=".18"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#3c4043" flood-opacity=".12"/>
+    </filter>
     <style>
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
-      .cursor { animation: blink 1.1s steps(1) infinite; }
-      @keyframes blink { 50% { opacity: 0; } }
-      .pulse { animation: pulse 3.2s ease-in-out infinite; transform-origin: 600px 190px; }
-      @keyframes pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
-      .scan { animation: scan 6s linear infinite; }
-      @keyframes scan { from { transform: translateY(-40px); } to { transform: translateY(460px); } }
+      .gs { font-family: "Google Sans", "Product Sans", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .cur { animation: blink 1.1s steps(1) infinite; } @keyframes blink { 50% { opacity: 0 } }
+      .f1 { animation: bob 6s ease-in-out infinite; } .f2 { animation: bob 7s ease-in-out -2s infinite; }
+      .f3 { animation: bob 5.5s ease-in-out -1s infinite; } .f4 { animation: bob 6.5s ease-in-out -3s infinite; }
+      @keyframes bob { 50% { transform: translateY(-12px); } }
+      .spin { animation: spin 14s linear infinite; transform-box: fill-box; transform-origin: center; }
+      @keyframes spin { to { transform: rotate(360deg); } }
     </style>
   </defs>
 
-  <rect width="1200" height="420" fill="url(#bg)"/>
-  <rect width="1200" height="420" fill="url(#grid)"/>
-  <ellipse class="pulse" cx="600" cy="190" rx="520" ry="200" fill="url(#glow)"/>
-  <rect class="scan" x="0" y="0" width="1200" height="2" fill="#5eead4" opacity="0.12"/>
+  <rect width="1200" height="440" rx="24" fill="#ffffff"/>
+  <rect width="1200" height="440" rx="24" fill="url(#dots)" opacity=".7"/>
 
-  <!-- stack glyph -->
-  <g transform="translate(600 72)" opacity="0.9">
-    <rect x="-34" y="-14" width="68" height="10" rx="3" fill="#5eead4"/>
-    <rect x="-34" y="0" width="68" height="10" rx="3" fill="#818cf8" opacity="0.55"/>
-    <rect x="-34" y="14" width="68" height="10" rx="3" fill="#f472b6" opacity="0.3"/>
-  </g>
+  <!-- playful floating shapes -->
+  <g class="f1"><circle cx="150" cy="110" r="34" fill="#4285F4"/></g>
+  <g class="f2"><g class="spin"><path d="M1040 70 l40 70 h-80 z" fill="#EA4335"/></g></g>
+  <g class="f3"><g class="spin"><rect x="1010" y="300" width="56" height="56" rx="10" fill="#FBBC05"/></g></g>
+  <g class="f4"><circle cx="190" cy="330" r="30" fill="none" stroke="#34A853" stroke-width="14"/></g>
+  <g class="f2"><circle cx="300" cy="60" r="9" fill="#FBBC05"/></g>
+  <g class="f3"><circle cx="920" cy="390" r="8" fill="#4285F4"/></g>
+  <g class="f1"><circle cx="880" cy="56" r="7" fill="#34A853"/></g>
+  <g class="f4"><circle cx="330" cy="395" r="7" fill="#EA4335"/></g>
 
-  <text x="600" y="200" text-anchor="middle" class="mono" font-size="104" font-weight="800" letter-spacing="14" fill="url(#title)">UNICODEX</text>
-
-  <text x="600" y="250" text-anchor="middle" class="mono" font-size="22" fill="#cbd5e1" letter-spacing="1">
-    an AI coding agent · on a 1 MB unikernel · no Linux inside
+  <!-- wordmark, Google letter colours -->
+  <text x="600" y="200" text-anchor="middle" class="gs" font-size="122" font-weight="700" letter-spacing="-2">
+    <tspan fill="#4285F4">U</tspan><tspan fill="#EA4335">n</tspan><tspan fill="#FBBC05">i</tspan><tspan fill="#4285F4">c</tspan><tspan fill="#34A853">o</tspan><tspan fill="#EA4335">d</tspan><tspan fill="#4285F4">e</tspan><tspan fill="#FBBC05">x</tspan>
   </text>
+  <text x="600" y="246" text-anchor="middle" class="gs" font-size="24" fill="#5f6368">An AI coding agent on a 1 MB unikernel. No Linux inside.</text>
 
-  <!-- terminal line -->
-  <g transform="translate(300 300)">
-    <rect width="600" height="56" rx="12" fill="#0f172a" stroke="#334155"/>
-    <circle cx="22" cy="28" r="5" fill="#f87171"/>
-    <circle cx="40" cy="28" r="5" fill="#fbbf24"/>
-    <circle cx="58" cy="28" r="5" fill="#34d399"/>
-    <text x="84" y="35" class="mono" font-size="19" fill="#94a3b8">$ <tspan fill="#5eead4">./scripts/unicodex</tspan> <tspan fill="#e2e8f0">"build me a prime checker"</tspan><tspan class="cursor" fill="#e2e8f0"> ▍</tspan></text>
+  <!-- search-box style command pill -->
+  <g transform="translate(240 290)" filter="url(#sh)">
+    <rect width="720" height="60" rx="30" fill="#ffffff" stroke="#dfe1e5"/>
+  </g>
+  <g transform="translate(240 290)">
+    <text x="30" y="38" class="mono" font-size="20" fill="#9aa0a6">&gt;_</text>
+    <text x="72" y="38" class="mono" font-size="19" fill="#202124">./scripts/unicodex <tspan fill="#5f6368">"build me a prime checker"</tspan><tspan class="cur" fill="#4285F4">|</tspan></text>
+    <circle cx="660" cy="30" r="5" fill="#4285F4"/><circle cx="676" cy="30" r="5" fill="#EA4335"/>
+    <circle cx="692" cy="30" r="5" fill="#FBBC05"/><circle cx="644" cy="30" r="5" fill="#34A853"/>
   </g>
 
-  <text x="600" y="395" text-anchor="middle" class="mono" font-size="14" fill="#64748b" letter-spacing="3">UNIKRAFT · ELFLOADER · QEMU/KVM · OFFICIAL CODEX BINARY, UNMODIFIED</text>
+  <text x="600" y="405" text-anchor="middle" class="gs" font-size="14" fill="#80868b" letter-spacing="2">UNIKRAFT  ·  ELFLOADER  ·  QEMU/KVM  ·  OFFICIAL CODEX BINARY, UNMODIFIED</text>
 </svg>

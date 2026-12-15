@@ -1,12 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="24" viewBox="0 0 1200 24" role="presentation">
-  <defs>
-    <linearGradient id="l" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#5eead4" stop-opacity="0"/><stop offset=".25" stop-color="#5eead4"/>
-      <stop offset=".5" stop-color="#818cf8"/><stop offset=".75" stop-color="#f472b6"/><stop offset="1" stop-color="#f472b6" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-  <rect x="0" y="11" width="1200" height="2" fill="url(#l)" opacity=".7"/>
-  <rect x="584" y="6" width="12" height="12" rx="2" transform="rotate(45 590 12)" fill="#818cf8"/>
-  <rect x="560" y="9" width="6" height="6" rx="1" transform="rotate(45 563 12)" fill="#5eead4"/>
-  <rect x="614" y="9" width="6" height="6" rx="1" transform="rotate(45 617 12)" fill="#f472b6"/>
+  <rect x="300" y="10" width="146" height="4" rx="2" fill="#4285F4"/>
+  <rect x="452" y="10" width="146" height="4" rx="2" fill="#EA4335"/>
+  <rect x="604" y="10" width="146" height="4" rx="2" fill="#FBBC05"/>
+  <rect x="756" y="10" width="146" height="4" rx="2" fill="#34A853"/>
+  <circle cx="284" cy="12" r="5" fill="#4285F4"/>
+  <circle cx="918" cy="12" r="5" fill="#34A853"/>
 </svg>

@@ -1,77 +1,95 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" role="img" aria-label="Architecture: host terminal, rootfs and network connect over virtio to the Unicodex VM, where Unikraft libraries serve Codex's Linux syscalls; TLS traffic goes out to the OpenAI API">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#070a14"/><stop offset="1" stop-color="#110a20"/></linearGradient>
-    <linearGradient id="hot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5eead4"/><stop offset=".5" stop-color="#818cf8"/><stop offset="1" stop-color="#f472b6"/></linearGradient>
-    <filter id="g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+    <clipPath id="vm"><rect x="420" y="60" width="560" height="480" rx="20"/></clipPath>
+    <filter id="sh" x="-10%" y="-15%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#3c4043" flood-opacity=".2"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#3c4043" flood-opacity=".1"/>
+    </filter>
     <style>
-      text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
-      .cap { font-size: 13px; letter-spacing: 3px; fill: #64748b; font-weight: 700; }
-      .t { font-size: 15px; fill: #e2e8f0; font-weight: 700; } .s { font-size: 12px; fill: #94a3b8; }
-      .flow { stroke-dasharray: 6 8; animation: f 1.2s linear infinite; } @keyframes f { to { stroke-dashoffset: -28; } }
+      text { font-family: "Google Sans", "Product Sans", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "Roboto Mono", ui-monospace, Menlo, Consolas, monospace; }
+      .cap { font-size: 13px; letter-spacing: 1.5px; fill: #5f6368; font-weight: 700; }
+      .t { font-size: 16px; fill: #202124; font-weight: 700; } .s { font-size: 13px; fill: #5f6368; }
+      .flow { stroke-dasharray: 7 8; animation: f 1.2s linear infinite; } @keyframes f { to { stroke-dashoffset: -30; } }
       .rev { animation-direction: reverse; }
-      .breathe { animation: br 3s ease-in-out infinite; } @keyframes br { 50% { opacity: .9; } 0%,100% { opacity: .45; } }
+      .pulse { animation: p 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+      @keyframes p { 50% { transform: scale(1.35); opacity: .5; } }
     </style>
   </defs>
-  <rect width="1200" height="600" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="600" rx="24" fill="#ffffff"/>
+  <rect x=".5" y=".5" width="1199" height="599" rx="24" fill="none" stroke="#dadce0"/>
 
   <!-- HOST -->
-  <text x="40" y="52" class="cap">HOST · LINUX</text>
+  <text x="40" y="54" class="cap">HOST · LINUX</text>
   <g transform="translate(40 76)">
-    <rect width="240" height="96" rx="12" fill="#0f172a" stroke="#5eead4" stroke-opacity=".6"/>
-    <text x="20" y="38" class="t">⌨  your terminal</text><text x="20" y="64" class="s">raw mode · keys · colours</text>
-    <rect y="148" width="240" height="96" rx="12" fill="#0f172a" stroke="#818cf8" stroke-opacity=".6"/>
-    <text x="20" y="186" class="t">📁 build/rootfs</text><text x="20" y="212" class="s">/codex · certs · ~/.codex</text>
-    <rect y="296" width="240" height="96" rx="12" fill="#0f172a" stroke="#f472b6" stroke-opacity=".6"/>
-    <text x="20" y="334" class="t">🌐 QEMU slirp</text><text x="20" y="360" class="s">NAT · DNS 10.0.2.3</text>
+    <g filter="url(#sh)">
+      <rect width="240" height="96" rx="14" fill="#fff"/>
+      <rect y="148" width="240" height="96" rx="14" fill="#fff"/>
+      <rect y="296" width="240" height="96" rx="14" fill="#fff"/>
+    </g>
+    <rect width="6" height="96" rx="3" fill="#4285F4"/>
+    <text x="24" y="40" class="t">⌨️  Your terminal</text><text x="24" y="66" class="s">raw mode · keys · colours</text>
+    <rect y="148" width="6" height="96" rx="3" fill="#FBBC05"/>
+    <text x="24" y="188" class="t">📁  build/rootfs</text><text x="24" y="214" class="s">/codex · certs · ~/.codex</text>
+    <rect y="296" width="6" height="96" rx="3" fill="#EA4335"/>
+    <text x="24" y="336" class="t">🌐  QEMU slirp</text><text x="24" y="362" class="s">NAT · DNS 10.0.2.3</text>
   </g>
 
-  <!-- links host <-> VM -->
-  <path class="flow" d="M280 124 H420" stroke="#5eead4" stroke-width="2.5" fill="none"/>
-  <path class="flow rev" d="M280 272 H420" stroke="#818cf8" stroke-width="2.5" fill="none"/>
-  <path class="flow" d="M280 420 H420" stroke="#f472b6" stroke-width="2.5" fill="none"/>
-  <text x="350" y="112" text-anchor="middle" class="s">virtio-console</text>
-  <text x="350" y="260" text-anchor="middle" class="s">virtio-9p</text>
-  <text x="350" y="408" text-anchor="middle" class="s">virtio-net</text>
+  <path class="flow" d="M280 124 H420" stroke="#4285F4" stroke-width="3" fill="none"/>
+  <path class="flow rev" d="M280 272 H420" stroke="#FBBC05" stroke-width="3" fill="none"/>
+  <path class="flow" d="M280 420 H420" stroke="#EA4335" stroke-width="3" fill="none"/>
+  <text x="350" y="110" text-anchor="middle" class="s mono" style="font-size:12px">virtio-console</text>
+  <text x="350" y="258" text-anchor="middle" class="s mono" style="font-size:12px">virtio-9p</text>
+  <text x="350" y="406" text-anchor="middle" class="s mono" style="font-size:12px">virtio-net</text>
 
-  <!-- VM -->
-  <rect class="breathe" x="420" y="60" width="560" height="480" rx="22" fill="url(#hot)" opacity=".5" filter="url(#g)"/>
-  <rect x="420" y="60" width="560" height="480" rx="20" fill="#090d1c" stroke="url(#hot)" stroke-width="1.5"/>
-  <text x="444" y="92" class="cap" fill="#a5b4fc">UNICODEX VM · ONE ADDRESS SPACE · ONE APP</text>
+  <!-- VM card -->
+  <g filter="url(#sh)"><rect x="420" y="60" width="560" height="480" rx="20" fill="#f8f9fa"/></g>
+  <g clip-path="url(#vm)"><rect x="420" y="60" width="140" height="6" fill="#4285F4"/><rect x="560" y="60" width="140" height="6" fill="#EA4335"/>
+  <rect x="700" y="60" width="140" height="6" fill="#FBBC05"/><rect x="840" y="60" width="140" height="6" fill="#34A853"/></g>
+  <text x="446" y="96" class="cap">UNICODEX VM · ONE ADDRESS SPACE · ONE APP</text>
 
-  <rect x="450" y="112" width="500" height="80" rx="14" fill="#111a33" stroke="#5eead4"/>
-  <text x="700" y="146" text-anchor="middle" class="t" font-size="18">🤖 codex</text>
-  <text x="700" y="170" text-anchor="middle" class="s">official @openai/codex 0.174.0 · musl static-PIE · 292 MB</text>
+  <g filter="url(#sh)"><rect x="450" y="114" width="500" height="80" rx="14" fill="#e8f0fe"/></g>
+  <text x="700" y="148" text-anchor="middle" class="t" font-size="19" style="fill:#1967d2">🤖 codex</text>
+  <text x="700" y="172" text-anchor="middle" class="s" style="fill:#1967d2">official @openai/codex 0.174.0 · musl static-PIE · 292 MB</text>
 
-  <path class="flow" d="M700 192 V232" stroke="#e2e8f0" stroke-width="2" fill="none"/>
-  <text x="712" y="218" class="s">Linux syscalls</text>
+  <path class="flow" d="M700 194 V234" stroke="#5f6368" stroke-width="2.5" fill="none"/>
+  <text x="712" y="220" class="s">Linux syscalls</text>
 
-  <rect x="450" y="232" width="500" height="284" rx="14" fill="#0d1226" stroke="#334155"/>
-  <text x="470" y="258" class="s">Unikraft 0.21 + app-elfloader · ~1 MB</text>
+  <rect x="450" y="234" width="500" height="282" rx="14" fill="#ffffff" stroke="#dadce0"/>
+  <text x="470" y="260" class="s" font-weight="500">Unikraft 0.21 + app-elfloader · ~1 MB</text>
 
-  <g transform="translate(470 274)">
-    <rect width="148" height="70" rx="10" fill="#151b36" stroke="#818cf8" stroke-opacity=".6"/>
-    <text x="74" y="32" text-anchor="middle" class="t" font-size="13">ELF loader</text><text x="74" y="52" text-anchor="middle" class="s">syscall shim</text>
-    <rect x="156" width="148" height="70" rx="10" fill="#151b36" stroke="#5eead4" stroke-opacity=".9"/>
-    <text x="230" y="32" text-anchor="middle" class="t" font-size="13">ukfile-console</text><text x="230" y="52" text-anchor="middle" class="s">termios · TCGETS2 ✦</text>
-    <rect x="312" width="148" height="70" rx="10" fill="#151b36" stroke="#5eead4" stroke-opacity=".9"/>
-    <text x="386" y="32" text-anchor="middle" class="t" font-size="13">posix-time</text><text x="386" y="52" text-anchor="middle" class="s">clock_nanosleep ✦</text>
-    <rect y="80" width="148" height="70" rx="10" fill="#151b36" stroke="#818cf8" stroke-opacity=".6"/>
-    <text x="74" y="112" text-anchor="middle" class="t" font-size="13">vfscore</text><text x="74" y="132" text-anchor="middle" class="s">+ 9pfs</text>
-    <rect x="156" y="80" width="148" height="70" rx="10" fill="#151b36" stroke="#f472b6" stroke-opacity=".9"/>
-    <text x="230" y="112" text-anchor="middle" class="t" font-size="13">lwIP</text><text x="230" y="132" text-anchor="middle" class="s">TCP/IP · CIDR fix ✦</text>
-    <rect x="312" y="80" width="148" height="70" rx="10" fill="#151b36" stroke="#818cf8" stroke-opacity=".6"/>
-    <text x="386" y="112" text-anchor="middle" class="t" font-size="13">scheduler</text><text x="386" y="132" text-anchor="middle" class="s">futex · epoll</text>
-    <rect y="160" width="460" height="56" rx="10" fill="#0f172a" stroke="#1e293b"/>
+  <g transform="translate(470 276)">
+    <rect width="148" height="70" rx="12" fill="#f1f3f4"/>
+    <text x="74" y="32" text-anchor="middle" class="t" font-size="14">ELF loader</text><text x="74" y="52" text-anchor="middle" class="s">syscall shim</text>
+    <rect x="156" width="148" height="70" rx="12" fill="#e8f0fe" stroke="#4285F4"/>
+    <text x="230" y="32" text-anchor="middle" class="t" font-size="14">ukfile-console</text><text x="230" y="52" text-anchor="middle" class="s">termios · TCGETS2</text>
+    <rect x="312" width="148" height="70" rx="12" fill="#e6f4ea" stroke="#34A853"/>
+    <text x="386" y="32" text-anchor="middle" class="t" font-size="14">posix-time</text><text x="386" y="52" text-anchor="middle" class="s">clock_nanosleep</text>
+    <rect y="80" width="148" height="70" rx="12" fill="#f1f3f4"/>
+    <text x="74" y="112" text-anchor="middle" class="t" font-size="14">vfscore</text><text x="74" y="132" text-anchor="middle" class="s">+ 9pfs</text>
+    <rect x="156" y="80" width="148" height="70" rx="12" fill="#fce8e6" stroke="#EA4335"/>
+    <text x="230" y="112" text-anchor="middle" class="t" font-size="14">lwIP</text><text x="230" y="132" text-anchor="middle" class="s">TCP/IP · CIDR fix</text>
+    <rect x="312" y="80" width="148" height="70" rx="12" fill="#f1f3f4"/>
+    <text x="386" y="112" text-anchor="middle" class="t" font-size="14">scheduler</text><text x="386" y="132" text-anchor="middle" class="s">futex · epoll</text>
+    <!-- patched badges -->
+    <circle cx="296" cy="8" r="9" fill="#4285F4"/><text x="296" y="12" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">✓</text>
+    <circle cx="452" cy="8" r="9" fill="#34A853"/><text x="452" y="12" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">✓</text>
+    <circle cx="296" cy="88" r="9" fill="#EA4335"/><text x="296" y="92" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">✓</text>
+    <rect y="160" width="460" height="56" rx="12" fill="#f8f9fa" stroke="#e8eaed"/>
     <text x="230" y="194" text-anchor="middle" class="s">virtio drivers: console · 9p · net</text>
   </g>
+  <g transform="translate(790 524)">
+    <circle cx="0" cy="-4" r="7" fill="#34A853"/><text x="0" y="0" text-anchor="middle" font-size="9" fill="#fff" font-weight="700">✓</text>
+    <text x="14" y="0" class="s">= patched by Unicodex</text>
+  </g>
 
-  <text x="950" y="530" text-anchor="end" class="s" fill="#5eead4">✦ patched by Unicodex</text>
   <!-- VM -> cloud -->
-  <path class="flow" d="M980 300 H1050" stroke="#a5b4fc" stroke-width="2.5" fill="none"/>
-  <text x="1015" y="288" text-anchor="middle" class="s">HTTPS</text>
-  <g transform="translate(1050 250)">
-    <ellipse cx="60" cy="50" rx="58" ry="40" fill="#111a33" stroke="#a5b4fc"/>
-    <text x="60" y="46" text-anchor="middle" font-size="22">☁️</text>
-    <text x="60" y="72" text-anchor="middle" class="s">OpenAI API</text>
+  <path class="flow" d="M980 300 H1046" stroke="#34A853" stroke-width="3" fill="none"/>
+  <text x="1013" y="286" text-anchor="middle" class="s mono" style="font-size:12px">HTTPS</text>
+  <g transform="translate(1046 250)">
+    <circle class="pulse" cx="62" cy="50" r="44" fill="#e6f4ea"/>
+    <g filter="url(#sh)"><circle cx="62" cy="50" r="44" fill="#fff"/></g>
+    <text x="62" y="48" text-anchor="middle" font-size="24">☁️</text>
+    <text x="62" y="72" text-anchor="middle" class="s" font-size="12">OpenAI API</text>
   </g>
 </svg>

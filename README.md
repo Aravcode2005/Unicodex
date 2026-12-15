@@ -7,18 +7,18 @@
 <p>No Linux kernel. No distro. No shell. No container.<br/>
 Just a <b>~1 MB kernel</b>, <b>one ELF</b>, and an AI agent that writes code.</p>
 
-[![Kernel](https://img.shields.io/badge/kernel-~1.0_MB-5eead4?style=for-the-badge&labelColor=0b1020)](#-the-numbers)
-[![Codex](https://img.shields.io/badge/codex--cli-0.174.0_·_unmodified-818cf8?style=for-the-badge&labelColor=0b1020)](#-unmodified-means-unmodified)
-[![Unikraft](https://img.shields.io/badge/unikraft-0.21_Ijiraq-f472b6?style=for-the-badge&labelColor=0b1020)](https://unikraft.org)
-[![QEMU/KVM](https://img.shields.io/badge/runs_on-QEMU_%2F_KVM-fbbf24?style=for-the-badge&labelColor=0b1020)](#-quickstart)
-[![License](https://img.shields.io/badge/license-BSD--3-34d399?style=for-the-badge&labelColor=0b1020)](LICENSE)
+[![Kernel](https://img.shields.io/badge/kernel-~1.0_MB-4285F4?style=for-the-badge&labelColor=f1f3f4)](#-the-numbers)
+[![Codex](https://img.shields.io/badge/codex--cli-0.174.0_·_unmodified-EA4335?style=for-the-badge&labelColor=f1f3f4)](#-unmodified-means-unmodified)
+[![Unikraft](https://img.shields.io/badge/unikraft-0.21_Ijiraq-FBBC05?style=for-the-badge&labelColor=f1f3f4)](https://unikraft.org)
+[![QEMU/KVM](https://img.shields.io/badge/runs_on-QEMU_%2F_KVM-34A853?style=for-the-badge&labelColor=f1f3f4)](#-quickstart)
+[![License](https://img.shields.io/badge/license-BSD--3-4285F4?style=for-the-badge&labelColor=f1f3f4)](LICENSE)
 
 <b>
-<a href="#-quickstart">Quickstart</a> &nbsp;✦&nbsp;
-<a href="#-how-it-works">How it works</a> &nbsp;✦&nbsp;
-<a href="#-the-bugs-we-killed">Bugs we killed</a> &nbsp;✦&nbsp;
-<a href="#-status--honest-limits">Status</a> &nbsp;✦&nbsp;
-<a href="#%EF%B8%8F-roadmap">Roadmap</a>
+<a href="#-quickstart">Quickstart</a> &nbsp;·&nbsp;
+<a href="#-how-it-works">How it works</a> &nbsp;·&nbsp;
+<a href="#-the-bugs-we-killed">Bugs we killed</a> &nbsp;·&nbsp;
+<a href="#-status--honest-limits">Status</a> &nbsp;·&nbsp;
+<a href="#-roadmap">Roadmap</a>
 </b>
 
 <br/><br/>
@@ -29,7 +29,7 @@ Just a <b>~1 MB kernel</b>, <b>one ELF</b>, and an AI agent that writes code.</p
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## ✦ What is this?
+## 🔵 What is this?
 
 > [!NOTE]
 > A coding agent is a **big, modern program**. Codex alone is a **292 MB** Rust binary with threads, async networking, TLS, SQLite, `epoll`, futexes and a full-screen raw-mode TUI. It normally runs on top of millions of lines of Linux kernel.
@@ -45,7 +45,7 @@ You type a prompt and Codex answers. It reads your files and writes code back in
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## ⚡ The numbers
+## 🔴 The numbers
 
 <p align="center"><img src="assets/stats.svg" alt="1.0 MB kernel · 1 binary userspace · ~5 s prompt to answer · 0 % idle CPU" width="100%"/></p>
 
@@ -58,13 +58,13 @@ You type a prompt and Codex answers. It reads your files and writes code back in
 | 🔒 &nbsp;**Codex binary** | official `@openai/codex@0.174.0` musl build · sha256 `3ad531ae35b6619a…` |
 | 🚀 &nbsp;**Boot → TUI ready** | **~10 s** (mostly mapping a 292 MB ELF over 9p) |
 | 💬 &nbsp;**Prompt → answer** | **~5 s** |
-| 🧵 &nbsp;**Busy-loop "sleeps" removed** | **~78,000 per 80 s → 0** &nbsp;([bug #1](#1--the-sleep-that-never-slept)) |
+| 🧵 &nbsp;**Busy-loop "sleeps" removed** | **~78,000 per 80 s → 0** &nbsp;([bug #1](#-1--the-sleep-that-never-slept)) |
 
 </div>
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## 🚀 Quickstart
+## 🟡 Quickstart
 
 > [!TIP]
 > **You need:** x86-64 Linux · `qemu-system-x86_64` · KVM (it falls back to TCG, slowly) · `npm` · a Unikraft toolchain (`gcc`, `make`, `flex`, `bison`)
@@ -143,22 +143,22 @@ Kernel logs go to `build/kernel-serial.log`. Your terminal only ever shows Codex
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## 🧬 How it works
+## 🟢 How it works
 
 <p align="center"><img src="assets/architecture.svg" alt="Architecture: host terminal, rootfs and network wired over virtio into the Unicodex VM; Unikraft libraries serve Codex's Linux syscalls" width="100%"/></p>
 
 <table>
 <tr>
-<td align="center" width="25%"><h3>1️⃣</h3><b>Boot</b><br/><sub>QEMU loads the Unikraft image with <code>-kernel</code>. There's no bootloader, no initrd and no init.</sub></td>
-<td align="center" width="25%"><h3>2️⃣</h3><b>Load</b><br/><sub><code>app-elfloader</code> maps the Codex ELF from the 9p rootfs, builds the stack and auxv, and jumps to its entry point.</sub></td>
-<td align="center" width="25%"><h3>3️⃣</h3><b>Serve</b><br/><sub>Every <code>syscall</code> is caught by the shim and served by kernel libraries: <code>vfscore</code>, <code>lwIP</code>, <code>posix-*</code>.</sub></td>
-<td align="center" width="25%"><h3>4️⃣</h3><b>Draw</b><br/><sub>Your terminal is a virtio-console. Codex switches it to raw mode and paints its TUI, like on a real TTY.</sub></td>
+<td align="center" width="25%"><h3>🔵</h3><b>Boot</b><br/><sub>QEMU loads the Unikraft image with <code>-kernel</code>. There's no bootloader, no initrd and no init.</sub></td>
+<td align="center" width="25%"><h3>🔴</h3><b>Load</b><br/><sub><code>app-elfloader</code> maps the Codex ELF from the 9p rootfs, builds the stack and auxv, and jumps to its entry point.</sub></td>
+<td align="center" width="25%"><h3>🟡</h3><b>Serve</b><br/><sub>Every <code>syscall</code> is caught by the shim and served by kernel libraries: <code>vfscore</code>, <code>lwIP</code>, <code>posix-*</code>.</sub></td>
+<td align="center" width="25%"><h3>🟢</h3><b>Draw</b><br/><sub>Your terminal is a virtio-console. Codex switches it to raw mode and paints its TUI, like on a real TTY.</sub></td>
 </tr>
 </table>
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## 🔒 Unmodified means unmodified
+## 🔵 Unmodified means unmodified
 
 ```console
 $ ./scripts/make-rootfs.sh
@@ -173,7 +173,7 @@ $ ./scripts/make-rootfs.sh
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## 🐛 The bugs we killed
+## 🔴 The bugs we killed
 
 Getting a real-world agent running here meant hunting down every place where Unikraft's Linux emulation was *almost* right.
 
@@ -181,7 +181,7 @@ Getting a real-world agent running here meant hunting down every place where Uni
 <tr>
 <td width="50%" valign="top">
 
-### 1 · The sleep that never slept
+### 🔵 1 · The sleep that never slept
 <sub>`lib/posix-time` · [patch 0003](kernel/patches/unikraft/0003-posix-time-ukfile-console-real-clock_nanosleep-and-termios.patch)</sub>
 
 😵 **Symptom:** you press Enter and the TUI freezes at `Working (0s)`. One core sits at 100 %.
@@ -193,7 +193,7 @@ Getting a real-world agent running here meant hunting down every place where Uni
 </td>
 <td width="50%" valign="top">
 
-### 2 · Enter wasn't Enter
+### 🔴 2 · Enter wasn't Enter
 <sub>`lib/ukfile-console` · [0002](kernel/patches/unikraft/0002-lib-ukfile-console-Add-Linux-TCGETS2-ioctl-support.patch) + [0003](kernel/patches/unikraft/0003-posix-time-ukfile-console-real-clock_nanosleep-and-termios.patch)</sub>
 
 😵 **Symptom:** typing works, but Enter never sends the prompt.
@@ -207,7 +207,7 @@ Getting a real-world agent running here meant hunting down every place where Uni
 <tr>
 <td width="50%" valign="top">
 
-### 3 · A 1-byte stack overflow
+### 🟡 3 · A 1-byte stack overflow
 <sub>`lib-lwip` · [patch 0001](kernel/patches/lib-lwip/0001-init-Fix-out-of-bounds-write-when-parsing-netdev.ip-.patch)</sub>
 
 🔎 The `netdev.ip=<ip>/<bits>` parser used `>` instead of `>=`, so an over-long address writes one byte past a 16-byte stack buffer. Two error paths also print uninitialised memory.
@@ -217,7 +217,7 @@ Getting a real-world agent running here meant hunting down every place where Uni
 </td>
 <td width="50%" valign="top">
 
-### 4 · GCC 15 meets C23
+### 🟢 4 · GCC 15 meets C23
 <sub>`lib/ukvmem` · [patch 0001](kernel/patches/unikraft/0001-lib-ukvmem-Add-typed-deny-handlers-for-C23-compatibi.patch)</sub>
 
 🔎 In C23, `void f()` means `void f(void)`, and that broke Unikraft's vmem deny handlers on modern compilers.
@@ -246,7 +246,7 @@ Getting a real-world agent running here meant hunting down every place where Uni
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## 📊 Status · honest limits
+## 🟡 Status · honest limits
 
 | | Area | State |
 |:-:|:--|:--|
@@ -265,7 +265,7 @@ Getting a real-world agent running here meant hunting down every place where Uni
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## 🗺️ Roadmap
+## 🟢 Roadmap
 
 - [x] Codex boots and answers on a unikernel
 - [x] Real `clock_nanosleep`, stateful termios, `TCGETS2`
@@ -279,7 +279,7 @@ Getting a real-world agent running here meant hunting down every place where Uni
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## 🗂️ Repository layout
+## 🔵 Repository layout
 
 ```text
 unicodex/
@@ -313,7 +313,7 @@ unicodex/
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## 🙏 Standing on shoulders
+## 🔴 Standing on shoulders
 
 [**Unikraft**](https://github.com/unikraft/unikraft) and its [**app-elfloader**](https://github.com/unikraft/app-elfloader) did the heavy lifting of Linux binary compatibility. [**OpenAI Codex**](https://github.com/openai/codex) is the guest. Upstream PR [unikraft#1973](https://github.com/unikraft/unikraft/pull/1973) independently targets the same `clock_nanosleep` stub, and Codex is a great real-world test case for it.
 
@@ -324,7 +324,7 @@ unicodex/
 
 <img src="assets/divider.svg" width="60%" alt=""/>
 
-### Built by [Arav](https://github.com/Aravcode2005)
+### Built by [Arav](https://github.com/Aravcode2005) &nbsp;🔵🔴🟡🟢
 
 **If this blew your mind a little, leave a ⭐**
 
