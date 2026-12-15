@@ -272,10 +272,11 @@ Getting a real-world agent running here meant hunting down every place where Uni
 - [x] Networking: NIC, kernel-cmdline IP, DNS, TLS
 - [x] Swap the custom build for the **official, unmodified** binary
 - [ ] Writable `MAP_SHARED` file mappings, so SQLite WAL works on a fresh home
+- [x] Multiprocess kernel: Codex spawns tools, signals process groups and completes a **full agent turn** with a clean shutdown (fixes below, sent upstream)
 - [ ] Real terminal size (boot param / virtio-console resize)
 - [ ] Browser OAuth sign-in, no device code
 - [ ] **Run the whole thing in a browser tab** 🌐
-- [ ] Claude Code on the same kernel
+- [ ] Claude Code on the same kernel: `--version` and `--help` already run (kernel relinked high, loader runs fixed-address ELF); sign-in and agent turns next
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
@@ -310,6 +311,25 @@ unicodex/
 | Codex | `@openai/codex` (npm) | `0.174.0` |
 
 </details>
+
+<img src="assets/divider.svg" width="100%" alt=""/>
+
+## 🔵 Upstream contributions
+
+Every fix that turned out to be a genuine Unikraft bug goes back upstream as its own small, tested pull request. Before opening any, each one was checked against upstream code, open issues and open PRs; fixes that someone else had already proposed stay local.
+
+| | Link | What it fixes | Status |
+|:-:|:--|:--|:--|
+| 🧵 | [unikraft#2031](https://github.com/unikraft/unikraft/pull/2031) | `uksched`: a thread exiting itself ran its cleanup after leaving the scheduler, so a cleanup that had to wait (closing a 9P file) tripped `t->sched` | in review |
+| 📂 | [unikraft#2032](https://github.com/unikraft/unikraft/pull/2032) | `9pfs`: one fid leaked on every file create (SQLite journals leaked dozens per run) | in review |
+| 🔌 | [unikraft#2033](https://github.com/unikraft/unikraft/pull/2033) | `vfscore`: release file mappings and the cwd before unmount; fixes [#1990](https://github.com/unikraft/unikraft/issues/1990), the shutdown crash after every ELF run | in review |
+| 🔎 | [app-elfloader#108](https://github.com/unikraft/app-elfloader/pull/108) | `execve` of a missing binary returned `EINVAL` instead of `ENOENT`, breaking PATH searches | in review |
+| 🛠️ | [unikraft#2014](https://github.com/unikraft/unikraft/pull/2014) | GCC 15 / C23 build: typed VMA deny handlers | in review |
+| ⌨️ | [unikraft#2024](https://github.com/unikraft/unikraft/pull/2024) | Linux `TCGETS2` ioctl for the console | changes requested |
+| 🐞 | [unikraft#2022](https://github.com/unikraft/unikraft/issues/2022) | issue: `/proc/self/exe` is missing for ELF-loader binaries | open |
+| 🐞 | [openai/codex#67859](https://github.com/openai/codex/issues/67859) | issue: vendor OpenSSL for musl in `codex-http-client` | open |
+
+Fixed locally, already covered upstream: `execve` stack allocation from threads and process groups ([#1976](https://github.com/unikraft/unikraft/pull/1976)), empty `argv` strings ([app-elfloader#106](https://github.com/unikraft/app-elfloader/pull/106)), `clock_nanosleep` ([#1973](https://github.com/unikraft/unikraft/pull/1973)), console `TCSETS` state ([#1978](https://github.com/unikraft/unikraft/pull/1978)).
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
