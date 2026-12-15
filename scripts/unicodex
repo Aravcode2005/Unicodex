@@ -1,0 +1,45 @@
+#!/bin/sh
+# Boot Codex on the Unicodex unikernel.
+#   scripts/unicodex                 interactive TUI
+#   scripts/unicodex exec "prompt"   one-shot, JSON events on stdout
+#   scripts/unicodex login --device-auth
+# Env: KERNEL, ROOTFS, MEM (default 2G), SERIAL_LOG
+#
+# Guest network (QEMU slirp): 10.0.2.15/24, gw 10.0.2.2, DNS 10.0.2.3
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+KERNEL=${KERNEL:-$ROOT/build/kernel/elfloader_qemu-x86_64}
+ROOTFS=${ROOTFS:-$ROOT/build/rootfs}
+SERIAL_LOG=${SERIAL_LOG:-$ROOT/build/kernel-serial.log}
+MEM=${MEM:-2G}
+
+[ -f "$KERNEL" ] || { echo "no kernel at $KERNEL: run scripts/build-kernel.sh" >&2; exit 1; }
+[ -x "$ROOTFS/codex" ] || { echo "no rootfs at $ROOTFS: run scripts/make-rootfs.sh" >&2; exit 1; }
+
+ACCEL="-enable-kvm -cpu host"
+[ -w /dev/kvm ] || { echo "warning: no KVM, falling back to TCG (slow)" >&2; ACCEL="-cpu max"; }
+
+# Codex's background app-server daemon can't be spawned on a single-process
+# unikernel, so the TUI runs it in-process.
+case " $* " in
+    *" --no-daemon "*|" exec "*|" login "*) ;;
+    *) set -- --no-daemon "$@" ;;
+esac
+
+# The kernel command line splits on spaces: quote multi-word prompts for the guest.
+ARGS=""
+for a in "$@"; do
+    case "$a" in *" "*) ARGS="$ARGS \"$a\"" ;; *) ARGS="$ARGS $a" ;; esac
+done
+
+exec qemu-system-x86_64 \
+    -m "$MEM" $ACCEL -nodefaults -display none -monitor none \
+    -serial file:"$SERIAL_LOG" \
+    -device isa-debug-exit \
+    -chardev stdio,id=appconsole,signal=off \
+    -device virtio-serial-pci -device virtconsole,chardev=appconsole \
+    -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
+    -fsdev local,security_model=none,id=fs0,path="$ROOTFS" \
+    -device virtio-9p-pci,fsdev=fs0,mount_tag=fs1 \
+    -kernel "$KERNEL" \
+    -append "netdev.ip=10.0.2.15/24:10.0.2.2:10.0.2.3 posix_tty.console=hvc0 -- /codex$ARGS"

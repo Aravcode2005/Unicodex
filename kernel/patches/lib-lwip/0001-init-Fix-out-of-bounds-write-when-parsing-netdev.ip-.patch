@@ -1,0 +1,49 @@
+From 551e6d11062d8786ec6d8b2340d82450bddf7152 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Mon, 14 Dec 2026 17:47:18 +0530
+Subject: [PATCH] init: Fix out-of-bounds write when parsing netdev.ip CIDR
+
+The length check before copying the IP part of a CIDR string used `>`
+instead of `>=`. A 16-character IP part passes the check, and the
+terminating NUL is then written to str_ipaddr[16], one byte past the
+end of the stack buffer.
+
+Also, both error messages printed the wrong thing: the length error
+printed str_ipaddr before anything was copied into it (uninitialized
+stack memory), and the mask error printed the IP address instead of the
+mask bits. Print the input string and the mask bits instead.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Arav <aravlead@gmail.com>
+---
+ init.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/init.c b/init.c
+index 2e7daac..77509db 100644
+--- a/init.c
++++ b/init.c
+@@ -246,9 +246,9 @@ static int liblwip_init(struct uk_init_ctx *ictx __unused)
+ 				goto ipv4_legacy;
+ 			}
+ 			strlen_ipaddr = (size_t) str_maskbits - (size_t) strcfg;
+-			if (strlen_ipaddr > ARRAY_SIZE(str_ipaddr)) {
++			if (strlen_ipaddr >= ARRAY_SIZE(str_ipaddr)) {
+ 				uk_pr_err("IP address length out of range: %s\n",
+-					  str_ipaddr);
++					  strcfg);
+ 				goto ipv4_legacy;
+ 			}
+ 			strncpy(str_ipaddr, strcfg, strlen_ipaddr);
+@@ -263,7 +263,7 @@ static int liblwip_init(struct uk_init_ctx *ictx __unused)
+ 			maskbits = strtol(str_maskbits, NULL, 10);
+ 			if (maskbits < 0 || maskbits > 32) {
+ 				uk_pr_err("Mask bits out of range: %s\n",
+-					  str_ipaddr);
++					  str_maskbits);
+ 				goto ipv4_legacy;
+ 			}
+ 			ip4_addr_set_u32(&mask4,
+-- 
+2.56.1
+
