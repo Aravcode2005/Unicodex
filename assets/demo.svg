@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" role="img" aria-label="Animated illustration: Unicodex boots and Codex answers a prompt">
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5eead4"/><stop offset="0.5" stop-color="#818cf8"/><stop offset="1" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="win" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1326"/><stop offset="1" stop-color="#070a14"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <clipPath id="typeclip"><rect x="0" y="0" height="30" width="0">
+      <set attributeName="width" to="0" begin="cyc.begin"/>
+      <animate attributeName="width" from="0" to="520" dur="1.6s" begin="cyc.begin+6.2s" fill="freeze"/>
+    </rect></clipPath>
+    <style>
+      text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 15px; }
+      .dim { fill: #64748b; } .txt { fill: #e2e8f0; } .teal { fill: #5eead4; } .ind { fill: #a5b4fc; }
+      .pink { fill: #f472b6; } .amb { fill: #fbbf24; } .grn { fill: #34d399; }
+      .cur { animation: b 1s steps(1) infinite; } @keyframes b { 50% { opacity: 0 } }
+    </style>
+  </defs>
+
+  <!-- master clock: 16 s loop -->
+  <rect width="0" height="0"><animate id="cyc" attributeName="x" from="0" to="0" dur="16s" begin="0s;cyc.end"/></rect>
+
+  <rect x="40" y="36" width="880" height="488" rx="18" fill="url(#frame)" opacity="0.35" filter="url(#glow)"/>
+  <rect x="40" y="36" width="880" height="488" rx="16" fill="url(#win)" stroke="url(#frame)" stroke-width="1.5"/>
+
+  <!-- title bar -->
+  <circle cx="68" cy="62" r="6" fill="#f87171"/><circle cx="88" cy="62" r="6" fill="#fbbf24"/><circle cx="108" cy="62" r="6" fill="#34d399"/>
+  <text x="480" y="67" text-anchor="middle" class="dim" style="font-size:13px">unicodex — qemu-system-x86_64 · 1 vCPU · KVM</text>
+  <line x1="40" y1="84" x2="920" y2="84" stroke="#1e293b"/>
+
+  <g transform="translate(68 118)">
+    <!-- each line: hidden at loop start, shown at its moment -->
+    <g opacity="0"><set attributeName="opacity" to="0" begin="cyc.begin"/><set attributeName="opacity" to="1" begin="cyc.begin+0.3s"/>
+      <text y="0"><tspan class="grn">➜</tspan> <tspan class="teal">unicodex</tspan> <tspan class="txt">./scripts/unicodex</tspan></text></g>
+
+    <g opacity="0"><set attributeName="opacity" to="0" begin="cyc.begin"/><set attributeName="opacity" to="1" begin="cyc.begin+1.1s"/>
+      <text y="30"><tspan class="dim">[kernel]</tspan> <tspan class="ind">Powered by Unikraft</tspan> <tspan class="txt">Ijiraq 0.21.0</tspan> <tspan class="dim">· 1.0 MB image</tspan></text></g>
+
+    <g opacity="0"><set attributeName="opacity" to="0" begin="cyc.begin"/><set attributeName="opacity" to="1" begin="cyc.begin+1.6s"/>
+      <text y="52"><tspan class="dim">[kernel]</tspan> <tspan class="txt">en1: 10.0.2.15/24 up</tspan> <tspan class="dim">·</tspan> <tspan class="txt">9pfs mounted on /</tspan></text></g>
+
+    <g opacity="0"><set attributeName="opacity" to="0" begin="cyc.begin"/><set attributeName="opacity" to="1" begin="cyc.begin+2.2s"/>
+      <text y="74"><tspan class="dim">[kernel]</tspan> <tspan class="txt">elfloader: exec</tspan> <tspan class="pink">/codex</tspan> <tspan class="dim">(official musl static-PIE, 292 MB)</tspan></text></g>
+
+    <!-- Codex header card -->
+    <g opacity="0"><set attributeName="opacity" to="0" begin="cyc.begin"/><set attributeName="opacity" to="1" begin="cyc.begin+3.6s"/>
+      <rect x="0" y="100" width="420" height="72" rx="8" fill="none" stroke="#334155"/>
+      <text x="16" y="128"><tspan class="txt" font-weight="700">&gt;_ OpenAI Codex</tspan> <tspan class="dim">(v0.174.0)</tspan></text>
+      <text x="16" y="154"><tspan class="dim">running on</tspan> <tspan class="teal">a unikernel</tspan> <tspan class="dim">· no Linux inside</tspan></text>
+    </g>
+
+    <!-- prompt being typed -->
+    <g opacity="0"><set attributeName="opacity" to="0" begin="cyc.begin"/><set attributeName="opacity" to="1" begin="cyc.begin+5.6s"/>
+      <rect x="0" y="194" width="824" height="40" rx="8" fill="#111a33" stroke="#1e293b"/>
+      <text x="16" y="219" class="teal">›</text>
+      <g transform="translate(36 199)"><g clip-path="url(#typeclip)">
+        <text x="0" y="20" class="txt">say hello from inside the unikernel</text></g></g>
+    </g>
+
+    <g opacity="0"><set attributeName="opacity" to="0" begin="cyc.begin"/><set attributeName="opacity" to="1" begin="cyc.begin+8.3s"/><set attributeName="opacity" to="0" begin="cyc.begin+10.6s"/>
+      <text y="266"><tspan class="amb">◐</tspan> <tspan class="txt">Working</tspan> <tspan class="dim">(4s • esc to interrupt)</tspan></text></g>
+
+    <g opacity="0"><set attributeName="opacity" to="0" begin="cyc.begin"/><set attributeName="opacity" to="1" begin="cyc.begin+10.6s"/>
+      <text y="266"><tspan class="pink">•</tspan> <tspan class="txt" font-weight="700">Hello from a Unikraft unikernel!</tspan></text></g>
+
+    <g opacity="0"><set attributeName="opacity" to="0" begin="cyc.begin"/><set attributeName="opacity" to="1" begin="cyc.begin+11.4s"/>
+      <text y="300"><tspan class="dim">  answered in ~5 s · TLS to api.openai.com over lwIP · idle CPU</tspan> <tspan class="grn">0%</tspan></text>
+      <text y="340"><tspan class="teal">›</tspan><tspan class="txt cur"> ▍</tspan></text>
+    </g>
+  </g>
+
+  <!-- footer chips -->
+  <g transform="translate(68 488)" style="font-size:12px">
+    <rect width="184" height="22" rx="11" fill="#5eead4" fill-opacity="0.12" stroke="#5eead4" stroke-opacity="0.4"/>
+    <text x="92" y="15" text-anchor="middle" class="teal" style="font-size:12px">virtio-console · hvc0</text>
+    <rect x="196" width="160" height="22" rx="11" fill="#818cf8" fill-opacity="0.12" stroke="#818cf8" stroke-opacity="0.4"/>
+    <text x="276" y="15" text-anchor="middle" class="ind" style="font-size:12px">virtio-9p · rootfs</text>
+    <rect x="368" width="160" height="22" rx="11" fill="#f472b6" fill-opacity="0.12" stroke="#f472b6" stroke-opacity="0.4"/>
+    <text x="448" y="15" text-anchor="middle" class="pink" style="font-size:12px">virtio-net · lwIP</text>
+  </g>
+  <text x="892" y="503" text-anchor="end" class="dim" style="font-size:11px">illustration of a real session</text>
+</svg>

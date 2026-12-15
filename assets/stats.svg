@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="190" viewBox="0 0 1200 190" role="img" aria-label="1.0 MB kernel, 1 binary rootfs, about 5 seconds to an answer, 0 percent idle CPU">
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset="1" stop-color="#818cf8"/></linearGradient>
+    <linearGradient id="i" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#818cf8"/><stop offset="1" stop-color="#c084fc"/></linearGradient>
+    <linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f472b6"/><stop offset="1" stop-color="#fb923c"/></linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#34d399"/></linearGradient>
+    <style>
+      text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+      .big { font-size: 54px; font-weight: 800; } .lab { font-size: 15px; fill: #cbd5e1; letter-spacing: 1px; }
+      .sub { font-size: 12px; fill: #64748b; }
+      .tile { animation: rise .9s cubic-bezier(.2,.8,.2,1) both; }
+      @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    </style>
+  </defs>
+  <g class="tile" style="animation-delay:.0s">
+    <rect x="6" y="10" width="282" height="170" rx="16" fill="#0b1020" stroke="url(#t)" stroke-opacity=".7"/>
+    <text x="30" y="88" class="big" fill="url(#t)">1.0<tspan font-size="28"> MB</tspan></text>
+    <text x="30" y="124" class="lab">KERNEL IMAGE</text>
+    <text x="30" y="150" class="sub">elfloader_qemu-x86_64</text>
+  </g>
+  <g class="tile" style="animation-delay:.12s">
+    <rect x="310" y="10" width="282" height="170" rx="16" fill="#0b1020" stroke="url(#i)" stroke-opacity=".7"/>
+    <text x="334" y="88" class="big" fill="url(#i)">1<tspan font-size="28"> binary</tspan></text>
+    <text x="334" y="124" class="lab">ENTIRE USERSPACE</text>
+    <text x="334" y="150" class="sub">no shell · no init · no libc</text>
+  </g>
+  <g class="tile" style="animation-delay:.24s">
+    <rect x="614" y="10" width="282" height="170" rx="16" fill="#0b1020" stroke="url(#p)" stroke-opacity=".7"/>
+    <text x="638" y="88" class="big" fill="url(#p)">~5<tspan font-size="28"> s</tspan></text>
+    <text x="638" y="124" class="lab">PROMPT → ANSWER</text>
+    <text x="638" y="150" class="sub">boot → TUI ready in ~10 s</text>
+  </g>
+  <g class="tile" style="animation-delay:.36s">
+    <rect x="918" y="10" width="276" height="170" rx="16" fill="#0b1020" stroke="url(#a)" stroke-opacity=".7"/>
+    <text x="942" y="88" class="big" fill="url(#a)">0<tspan font-size="28"> %</tspan></text>
+    <text x="942" y="124" class="lab">IDLE CPU</text>
+    <text x="942" y="150" class="sub">was 100 % · 78k fake sleeps</text>
+  </g>
+</svg>
