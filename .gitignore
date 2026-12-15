@@ -1,0 +1,6 @@
+build/
+*.log
+# never commit credentials or session state
+auth.json
+**/.codex/sessions/
+**/.codex/*.sqlite*

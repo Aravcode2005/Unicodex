@@ -1,0 +1,106 @@
+From f86817576da0f3db0c0202cd0990c8d7d17a7bd7 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Mon, 14 Dec 2026 03:01:47 +0530
+Subject: [PATCH 2/2] lib/ukfile-console:Add Linux TCGETS2 ioctl support
+
+---
+ .../musl-imported/arch/generic/bits/ioctl.h:  |  0
+ lib/ukfile-console/console.c                  | 56 ++++++++++++++++++-
+ 2 files changed, 55 insertions(+), 1 deletion(-)
+ create mode 100644 lib/nolibc/musl-imported/arch/generic/bits/ioctl.h:
+
+diff --git a/lib/nolibc/musl-imported/arch/generic/bits/ioctl.h: b/lib/nolibc/musl-imported/arch/generic/bits/ioctl.h:
+new file mode 100644
+index 00000000..e69de29b
+diff --git a/lib/ukfile-console/console.c b/lib/ukfile-console/console.c
+index f295b341..ad53d890 100644
+--- a/lib/ukfile-console/console.c
++++ b/lib/ukfile-console/console.c
+@@ -8,7 +8,8 @@
+ #include <sys/ioctl.h>
+ #include <sys/stat.h>
+ #include <string.h>
+-
++#include <stdint.h>
++#include <stddef.h>
+ #include <uk/assert.h>
+ #include <uk/init.h>
+ #include <uk/list.h>
+@@ -279,6 +280,7 @@ static ssize_t serial_read(const struct uk_file *f,
+ }
+ 
+ /*
++
+  * Read from an async-RX console file.
+  *
+  * Unlike serial_read, this variant does not assume that data is always
+@@ -437,7 +439,24 @@ static ssize_t serial_write_async(const struct uk_file *f,
+ 
+ 	return total ? total : -EAGAIN;
+ }
++#define UK_LINUX_TCGETS2 0x802c542aU
++#define UK_LINUX_TCSETS2 0x402c542bU
++
++struct linux_termios2 {
++
++       uint32_t c_iflag;
++       uint32_t c_oflag;
++       uint32_t c_cflag;
++       uint32_t c_lflag;
++       uint8_t  c_line;
++       uint8_t  c_cc[19];
++       uint32_t c_ispeed;
++       uint32_t c_ospeed;
++};
+ 
++_Static_assert(sizeof(struct linux_termios2) == 44,"Invalid Linux termios2 ABI size");
++_Static_assert(offsetof(struct linux_termios2 , c_ispeed) == 36,"Invalid input  speed offset");
++_Static_assert(offsetof(struct linux_termios2 , c_ospeed) == 40,"Invalid output speed offset");
+ static int serial_ctl(const struct uk_file *f __maybe_unused,
+ 		      int fam, int req, uintptr_t arg1,
+ 		      uintptr_t arg2 __unused, uintptr_t arg3 __unused)
+@@ -447,6 +466,41 @@ static int serial_ctl(const struct uk_file *f __maybe_unused,
+ 	switch (fam) {
+ 	case UKFILE_CTL_IOCTL:
+ 		switch (req) {
++
++                case(int)UK_LINUX_TCGETS2:
++                {
++
++                      struct linux_termios2 *tc = (struct linux_termios2 *)arg1;
++                    
++                       if(unlikely(!tc))
++                              return -EFAULT;    
++
++                       memset(tc,0,sizeof(*tc));
++
++
++                       tc->c_iflag = SERIAL_TERMIOS_IFLAGS;
++                       tc->c_oflag = SERIAL_TERMIOS_OFLAGS;
++                       tc->c_cflag = SERIAL_TERMIOS_CFLAGS;
++                       tc->c_lflag = SERIAL_TERMIOS_LFLAGS;
++
++                       memcpy(tc->c_cc,SERIAL_TERMIOS_CONTROL_CHARS,KNCCS);
++                       tc->c_ispeed = 38400;
++                       tc->c_ospeed = 38400;
++    
++                    return 0;
++                }
++                
++                case(int)UK_LINUX_TCSETS2:
++                {
++                          if(!arg1)
++                          {
++                            return -EFAULT;
++                          }
++                    uk_pr_warn_once("Extended serial file settings stubbed\n");
++                    return 0;
++
++                }
++
+ 		case TCGETS:
+ 		{
+ 			struct termios *tc = (struct termios *)arg1;
+-- 
+2.56.1
+
