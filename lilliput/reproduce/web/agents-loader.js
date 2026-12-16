@@ -2,6 +2,9 @@
 // filesystem before QEMU starts, and builds QEMU's command line from the URL.
 //
 //   index.html?cmd=/claude%20--version&mem=1G
+//   index.html?cmd=/codex%20--version
+//
+// Without ?cmd= nothing loads: index.html shows the agent picker instead.
 //
 // No backend: every file is fetched as a static asset from this origin and
 // the whole VM runs inside this tab.
@@ -9,8 +12,9 @@ var Module = typeof Module !== 'undefined' ? Module : {};
 
 (function () {
   const params = new URLSearchParams(location.search);
-  const cmd = params.get('cmd') || '/claude --version';
+  const cmd = (params.get('cmd') || '').trim();
   const mem = params.get('mem') || '1G';
+  if (!cmd) { window.__agent = { status: 'idle' }; return; }
 
   window.__agent = { cmd, mem, status: 'loading', loadedMiB: 0, exit: null, t0: performance.now() };
 
@@ -39,6 +43,17 @@ var Module = typeof Module !== 'undefined' ? Module : {};
     window.__agent.status = 'exited';
     window.__agent.seconds = (performance.now() - window.__agent.t0) / 1000;
     console.log('QEMU_EXIT=' + code);
+  };
+
+  // This Emscripten build keeps its runtime alive (noExitRuntime), so onExit
+  // never fires; quit() is always called when QEMU exits (isa-debug-exit).
+  // With QEMU on a worker thread, main() on this thread returns at once and
+  // Emscripten reports that as an implicit exit from callMain: ignore it.
+  Module['quit'] = function (code, toThrow) {
+    if (/callMain/.test(new Error().stack || '')) throw toThrow;
+    if (window.__agent.status !== 'exited') Module['onExit'](code);
+    try { Module['PThread'] && Module['PThread'].terminateAllThreads(); } catch (e) {}
+    throw toThrow;
   };
 
   Module['preRun'] = Module['preRun'] || [];

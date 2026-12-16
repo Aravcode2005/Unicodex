@@ -28,8 +28,18 @@ Just a <b>~1 MB kernel</b>, <b>one ELF</b>, and an AI agent that writes code.</p
 </div>
 
 > [!TIP]
-> ### 🌐 New: [**Lilliput**](lilliput/)
-> The same kernel now boots the official **Claude Code** *and* **Codex**, rebuilds from public sources with one `make`, passes 10 / 10 end-to-end checks, and packs into a static site that runs QEMU as WebAssembly in a browser tab. **[→ lilliput/](lilliput/)**
+> ### 🎉 New (17 Dec 2026): Claude Code **and** Codex run inside a browser tab · [**Lilliput**](lilliput/)
+> The same kernel boots the official, unmodified **Claude Code** and **Codex** inside **QEMU compiled to WebAssembly**, in a normal Chrome tab, from static files only. Open the page, pick an agent, watch it boot. **4 / 5** checks pass in a real tab (`claude -p` still hits a 9P `EPERM` there), **10 / 10** on KVM and browser-like emulation, and everything rebuilds from public sources with one `make`. **[→ screenshots and how-to](lilliput/)**
+
+<p align="center">
+  <a href="lilliput/"><img src="lilliput/assets/screenshots/picker.png" alt="Lilliput: pick Claude Code or Codex, boot it in the tab" width="80%"/></a>
+</p>
+<table>
+<tr>
+<td width="50%" align="center"><img src="lilliput/assets/screenshots/claude-version.png" alt="Claude Code 2.1.346 in the browser tab"/><br/><sub><b>Claude Code</b> in the tab</sub></td>
+<td width="50%" align="center"><img src="lilliput/assets/screenshots/codex-version.png" alt="Codex 0.174.0 in the browser tab"/><br/><sub><b>Codex</b> in the tab</sub></td>
+</tr>
+</table>
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
@@ -279,7 +289,8 @@ Getting a real-world agent running here meant hunting down every place where Uni
 - [x] Multiprocess kernel: Codex spawns tools, signals process groups and completes a **full agent turn** with a clean shutdown (fixes below, sent upstream)
 - [ ] Real terminal size (boot param / virtio-console resize)
 - [ ] Browser OAuth sign-in, no device code
-- [ ] **Run the whole thing in a browser tab** 🌐
+- [x] **Boot both agents in a browser tab** 🌐 (17 Dec 2026): QEMU-wasm + POPCNT fix, 4 / 5 checks in real Chrome, agent picker page · [Lilliput](lilliput/#-milestone-both-agents-in-a-browser-tab)
+- [ ] Interactive agent session in the tab: keyboard in, TUI out, network to the model APIs
 - [ ] Claude Code on the same kernel: `--version`, `--help`, `mcp list`, `doctor`, `auth status` and `-p` (up to its real `Not logged in` check) all give the right output after 11 fixes (sent upstream below); some runs still crash at shutdown on a leaked 9P fid; sign-in and agent turns next
 
 <img src="assets/divider.svg" width="100%" alt=""/>

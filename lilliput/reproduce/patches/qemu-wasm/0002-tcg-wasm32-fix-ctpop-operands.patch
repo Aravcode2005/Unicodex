@@ -1,0 +1,39 @@
+tcg/wasm32: fix ctpop (x86 POPCNT) operands
+
+tcg_out_op() passed args[1], args[2] to the ctpop emitters instead of
+args[0] (destination) and args[1] (source), so every POPCNT in the guest
+computed garbage. tcg_wasm_out_ctpop_i32 also stored an i32 into an i64
+global without extending it.
+
+Bun's JavaScriptCore checks popcount(sysconf(_SC_PAGESIZE)) == 1 at
+startup; with the wrong result Claude Code died with "panic: abort()
+called" in the tab while the same kernel and rootfs passed on native
+QEMU. In Chrome, popcnt(4096) returned 4 or 11 instead of 1; with this
+fix Claude Code starts in the tab. Upstream issue (not ours):
+ktock/qemu-wasm#52.
+
+diff --git a/tcg/wasm32/tcg-target.c.inc b/tcg/wasm32/tcg-target.c.inc
+index 3c85588be9..614467ef22 100644
+--- a/tcg/wasm32/tcg-target.c.inc
++++ b/tcg/wasm32/tcg-target.c.inc
+@@ -1501,6 +1501,7 @@ static void tcg_wasm_out_ctpop_i32(TCGContext *s, TCGReg dest, TCGReg src)
+     tcg_wasm_out_op_global_get_r(s, src);
+     tcg_wasm_out_op_i32_wrap_i64(s);
+     tcg_wasm_out_op_i32_popcnt(s);
++    tcg_wasm_out_op_i64_extend_i32_u(s);
+     tcg_wasm_out_op_global_set_r(s, dest);
+ }
+ 
+@@ -3688,10 +3689,10 @@ static void tcg_out_op(TCGContext *s, TCGOpcode opc,
+         tcg_out_not(s, opc, args[0], args[1]);
+         break;
+     case INDEX_op_ctpop_i32:
+-        tcg_out_ctpop_i32(s, opc, args[1], args[2]);
++        tcg_out_ctpop_i32(s, opc, args[0], args[1]);
+         break;
+     case INDEX_op_ctpop_i64:
+-        tcg_out_ctpop_i64(s, opc, args[1], args[2]);
++        tcg_out_ctpop_i64(s, opc, args[0], args[1]);
+         break;
+     case INDEX_op_add2_i32:
+     case INDEX_op_add2_i64:

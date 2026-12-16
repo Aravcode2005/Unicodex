@@ -1,41 +1,211 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Claude Code + Codex on Unikraft, in the browser</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lilliput: Claude Code + Codex on Unikraft, in your browser</title>
     <link rel="stylesheet" href="./vendor/xterm.css" />
+    <style>
+      :root {
+        --blue: #4285f4; --red: #ea4335; --yellow: #fbbc05; --green: #34a853;
+        --ink: #202124; --muted: #5f6368; --line: #dadce0; --soft: #f1f3f4;
+        --claude: #d97757; --codex: #10a37f;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #fff; }
+      a { color: var(--blue); text-decoration: none; }
+      code, kbd, .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; }
+
+      /* ---------- picker ---------- */
+      #picker { max-width: 980px; margin: 0 auto; padding: 48px 24px 64px; }
+      .word { font-size: 44px; font-weight: 700; letter-spacing: -1px; margin: 0; }
+      .word span:nth-child(4n+1) { color: var(--blue); }
+      .word span:nth-child(4n+2) { color: var(--red); }
+      .word span:nth-child(4n+3) { color: var(--yellow); }
+      .word span:nth-child(4n+4) { color: var(--green); }
+      .lede { font-size: 18px; color: var(--muted); margin: 6px 0 28px; max-width: 720px; }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; }
+      .chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--muted); background: #fff; }
+      .chip b { color: var(--ink); font-weight: 600; }
+      .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+      .card { border: 1px solid var(--line); border-radius: 16px; padding: 22px; background: #fff;
+              box-shadow: 0 1px 2px rgba(60,64,67,.15), 0 1px 3px 1px rgba(60,64,67,.08); }
+      .card h2 { margin: 0 0 2px; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+      .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+      .card .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+      .run { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px;
+             border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 8px 0;
+             background: var(--soft); color: var(--ink); font-size: 14px; cursor: pointer; transition: .15s; }
+      .run:hover { background: #e8f0fe; border-color: var(--blue); }
+      .run .mono { font-size: 13px; }
+      .run .go { color: var(--blue); font-weight: 600; font-size: 13px; white-space: nowrap; }
+      .custom { margin-top: 28px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      .custom input, .custom select { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: 14px ui-monospace, Menlo, monospace; }
+      .custom input { flex: 1; min-width: 260px; }
+      .btn { border: 0; border-radius: 10px; padding: 10px 18px; background: var(--blue); color: #fff; font-weight: 600; cursor: pointer; }
+      .note { margin-top: 32px; padding: 14px 16px; border-left: 4px solid var(--yellow); background: #fef7e0; border-radius: 8px; color: var(--ink); font-size: 14px; }
+      .how { margin-top: 28px; color: var(--muted); font-size: 14px; }
+      .how ol { padding-left: 20px; }
+
+      /* ---------- terminal view ---------- */
+      #runner { display: none; height: 100vh; flex-direction: column; background: #fff; }
+      .bar { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+      .bar .back { font-weight: 600; }
+      .agent { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+      .cmd { background: var(--soft); border-radius: 8px; padding: 3px 10px; font-size: 13px; }
+      .pill { margin-left: auto; border-radius: 999px; padding: 3px 12px; font-size: 13px; font-weight: 600; background: var(--soft); color: var(--muted); }
+      .pill.loading { background: #e8f0fe; color: var(--blue); }
+      .pill.booting { background: #fef7e0; color: #b06000; }
+      .pill.ok { background: #e6f4ea; color: var(--green); }
+      .pill.bad { background: #fce8e6; color: var(--red); }
+      .meter { height: 3px; background: var(--soft); }
+      .meter i { display: block; height: 100%; width: 0; background: var(--blue); transition: width .3s; }
+      .termwrap { flex: 1; padding: 14px; background: #1e1e1e; overflow: hidden; }
+      #terminal { height: 100%; }
+    </style>
   </head>
   <body>
-    <div id="terminal"></div>
+    <!-- Picker: shown when the URL has no ?cmd= -->
+    <main id="picker" hidden>
+      <h1 class="word" aria-label="Lilliput"><span>L</span><span>i</span><span>l</span><span>l</span><span>i</span><span>p</span><span>u</span><span>t</span></h1>
+      <p class="lede">The official, unmodified <b>Claude Code</b> and <b>OpenAI Codex</b> CLIs, booted on a ~1&nbsp;MB
+        <b>Unikraft</b> unikernel, inside <b>QEMU compiled to WebAssembly</b>, inside this browser tab.
+        No backend, no Linux, no container.</p>
+      <div class="chips">
+        <span class="chip"><b>Kernel</b> Unikraft + app-elfloader</span>
+        <span class="chip"><b>Emulator</b> qemu-wasm (TCG → wasm)</span>
+        <span class="chip"><b>Guest RAM</b> 1&nbsp;GiB</span>
+        <span class="chip"><b>Server</b> static files only</span>
+      </div>
+
+      <div class="cards">
+        <section class="card">
+          <h2><span class="dot" style="background:var(--claude)"></span>Claude Code</h2>
+          <div class="sub">Anthropic · official npm build, byte for byte</div>
+          <button class="run" data-cmd="/claude --version"><span class="mono">claude --version</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/claude -p hi"><span class="mono">claude -p hi</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/claude mcp list"><span class="mono">claude mcp list</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/claude --help"><span class="mono">claude --help</span><span class="go">Run ▸</span></button>
+        </section>
+        <section class="card">
+          <h2><span class="dot" style="background:var(--codex)"></span>Codex</h2>
+          <div class="sub">OpenAI · official musl build, byte for byte</div>
+          <button class="run" data-cmd="/codex --version"><span class="mono">codex --version</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/codex login status"><span class="mono">codex login status</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/codex --help"><span class="mono">codex --help</span><span class="go">Run ▸</span></button>
+        </section>
+      </div>
+
+      <form class="custom" id="customForm">
+        <input id="customCmd" placeholder="/claude doctor   or   /codex features list" aria-label="Command to run in the VM" />
+        <select id="mem" aria-label="Guest memory"><option>1G</option><option>2G</option></select>
+        <button class="btn" type="submit">Boot</button>
+      </form>
+
+      <div class="note">⏱️ The first run downloads ~600&nbsp;MB (both agent binaries) and then boots the VM in software
+        emulation, so a <code>--version</code> takes about a minute. Every run is a fresh VM: reload or go back to start another.</div>
+
+      <div class="how">
+        <b>What happens when you click Run</b>
+        <ol>
+          <li>The tab fetches the kernel, firmware and root filesystem as static files into an in-memory filesystem.</li>
+          <li>QEMU (compiled to WebAssembly) boots the Unikraft kernel with that filesystem over virtio-9p.</li>
+          <li>The ELF loader maps the unmodified agent binary and the kernel answers its Linux system calls itself.</li>
+          <li>Output reaches this terminal through a virtio console; the VM powers off when the command exits.</li>
+        </ol>
+      </div>
+    </main>
+
+    <!-- Runner: shown when the URL has ?cmd= -->
+    <div id="runner">
+      <div class="bar">
+        <a class="back" href="./index.html">← All agents</a>
+        <span class="agent"><span class="dot" id="agentDot"></span><span id="agentName"></span></span>
+        <code class="cmd" id="cmdText"></code>
+        <span class="pill" id="pill">starting</span>
+      </div>
+      <div class="meter"><i id="meter"></i></div>
+      <div class="termwrap"><div id="terminal"></div></div>
+    </div>
+
     <script src="./agents-loader.js"></script>
     <script type="module">
-      import './vendor/xterm.js';          // xterm@5.3.0, pinned
-      import './vendor/xterm-pty.js';      // xterm-pty@0.10.1, the version QEMU-wasm is built with
-      import initEmscriptenModule from './out.js';
+      const params = new URLSearchParams(location.search);
+      const cmd = (params.get('cmd') || '').trim();
+      const go = (c) => {
+        const q = new URLSearchParams({ cmd: c });
+        const mem = document.getElementById('mem').value;
+        if (mem !== '1G') q.set('mem', mem);
+        location.href = 'index.html?' + q.toString().replace(/\+/g, '%20');
+      };
 
-      const xterm = new Terminal({ cols: 120, rows: 40, scrollback: 5000 });
-      xterm.open(document.getElementById('terminal'));
-      window.xterm = xterm;
+      if (!cmd) {
+        // ---------- picker ----------
+        document.getElementById('picker').hidden = false;
+        document.querySelectorAll('.run').forEach((b) => b.addEventListener('click', () => go(b.dataset.cmd)));
+        document.getElementById('customForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          let c = document.getElementById('customCmd').value.trim();
+          if (!c) return;
+          if (!c.startsWith('/')) c = '/' + c;
+          go(c);
+        });
+      } else {
+        // ---------- runner ----------
+        document.getElementById('runner').style.display = 'flex';
+        const isCodex = /^\/?codex\b/.test(cmd);
+        document.getElementById('agentName').textContent = isCodex ? 'Codex' : /^\/?claude\b/.test(cmd) ? 'Claude Code' : 'Custom';
+        document.getElementById('agentDot').style.background = isCodex ? 'var(--codex)' : 'var(--claude)';
+        document.getElementById('cmdText').textContent = cmd.replace(/^\//, '');
+        document.title = cmd.replace(/^\//, '') + ' · Lilliput';
 
-      const { master, slave } = openpty();
-      xterm.loadAddon(master);
+        const TOTAL_MIB = 590;
+        const pill = document.getElementById('pill'), meter = document.getElementById('meter');
+        setInterval(() => {
+          const a = window.__agent || {};
+          const t = a.t0 ? ((performance.now() - a.t0) / 1000).toFixed(0) + ' s' : '';
+          if (a.status === 'loading') {
+            pill.className = 'pill loading'; pill.textContent = `downloading ${a.loadedMiB} MiB · ${t}`;
+            meter.style.width = Math.min(100, (a.loadedMiB / TOTAL_MIB) * 100) + '%';
+          } else if (a.status === 'booting') {
+            pill.className = 'pill booting'; pill.textContent = `running in the VM · ${t}`; meter.style.width = '100%';
+          } else if (a.status === 'exited') {
+            const ok = a.exit === 83 || a.exit === 0;
+            pill.className = 'pill ' + (ok ? 'ok' : 'bad');
+            pill.textContent = (ok ? 'done' : 'exit ' + a.exit) + ` · ${a.seconds?.toFixed(1)} s`;
+          } else if (String(a.status).startsWith('load-error')) {
+            pill.className = 'pill bad'; pill.textContent = a.status;
+          }
+        }, 500);
 
-      Module.pty = slave;
-      Module['mainScriptUrlOrBlob'] = location.origin + location.pathname.replace(/[^/]*$/, '') + 'out.js';
-      (async () => {
+        await import('./vendor/xterm.js');      // xterm@5.3.0, pinned
+        await import('./vendor/xterm-pty.js');  // xterm-pty@0.10.1, the version qemu-wasm is built with
+        const { default: initEmscriptenModule } = await import('./out.js');
+
+        const xterm = new Terminal({
+          cols: 120, rows: 40, scrollback: 5000, fontSize: 13,
+          theme: { background: '#1e1e1e' },
+        });
+        xterm.open(document.getElementById('terminal'));
+        window.xterm = xterm;
+
+        const { master, slave } = openpty();
+        xterm.loadAddon(master);
+
+        Module.pty = slave;
+        Module['mainScriptUrlOrBlob'] = location.origin + location.pathname.replace(/[^/]*$/, '') + 'out.js';
         await initEmscriptenModule(Module);
         const oldPoll = Module['TTY'].stream_ops.poll;
         const pty = Module['pty'];
         Module['TTY'].stream_ops.poll = function (stream, timeout) {
-          if (!pty.readable) {
-            return (pty.readable ? 1 : 0) | (pty.writable ? 4 : 0);
-          }
+          if (!pty.readable) return (pty.readable ? 1 : 0) | (pty.writable ? 4 : 0);
           return oldPoll.call(stream, timeout);
         };
-      })();
+      }
 
       // Plain-text view of the terminal, for automated checks
       window.terminalText = () => {
+        if (!window.xterm) return '';
         const b = xterm.buffer.active, out = [];
         for (let i = 0; i < b.length; i++) out.push(b.getLine(i).translateToString(true));
         return out.join('\n').replace(/\n+$/, '');

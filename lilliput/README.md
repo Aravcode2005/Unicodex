@@ -2,7 +2,7 @@
 
 <img src="assets/banner.svg" alt="Lilliput" width="100%"/>
 
-<h3>The official Claude Code and OpenAI Codex CLIs, on a 1 MB unikernel, headed for a browser tab.</h3>
+<h3>The official Claude Code and OpenAI Codex CLIs, on a 1 MB unikernel, running inside a browser tab.</h3>
 
 <p>Gulliver washed up on Lilliput and six-inch people tied him down.<br/>
 Here a <b>1.1 MB kernel</b> carries <b>two agents that weigh 600 MB together</b>.</p>
@@ -11,16 +11,44 @@ Here a <b>1.1 MB kernel</b> carries <b>two agents that weigh 600 MB together</b>
 [![Claude Code](https://img.shields.io/badge/claude--code-2.1.346_·_unmodified-4285F4?style=for-the-badge&labelColor=f1f3f4)](#-what-goes-in)
 [![Codex](https://img.shields.io/badge/codex--cli-0.174.0_·_unmodified-EA4335?style=for-the-badge&labelColor=f1f3f4)](#-what-goes-in)
 [![Tests](https://img.shields.io/badge/end--to--end-10%2F10_passing-34A853?style=for-the-badge&labelColor=f1f3f4)](#-proof-make-test)
+[![In a tab](https://img.shields.io/badge/real_Chrome_tab-4%2F5_passing-34A853?style=for-the-badge&labelColor=f1f3f4)](#-proof-in-a-real-chrome-tab)
 
 <b>
+<a href="#-milestone-both-agents-in-a-browser-tab">Screenshots</a> &nbsp;·&nbsp;
 <a href="#-thirty-second-version">Quickstart</a> &nbsp;·&nbsp;
 <a href="#-how-it-fits-together">How it works</a> &nbsp;·&nbsp;
 <a href="#-what-goes-in">Inputs</a> &nbsp;·&nbsp;
 <a href="#-proof-make-test">Tests</a> &nbsp;·&nbsp;
+<a href="#-the-bug-that-only-lived-in-the-browser">The POPCNT bug</a> &nbsp;·&nbsp;
 <a href="#-status--honest-limits">Status</a>
 </b>
 
 </div>
+
+<img src="../assets/divider.svg" width="100%" alt=""/>
+
+## 🎉 Milestone: both agents in a browser tab
+
+> [!NOTE]
+> **17 Dec 2026.** The official, unmodified **Claude Code 2.1.346** and **Codex 0.174.0** boot on the Unikraft kernel inside **QEMU compiled to WebAssembly**, inside a normal **Chrome tab**. Nothing runs on a server: the page is static files, and the whole VM lives in the tab.
+
+<p align="center">
+  <img src="assets/screenshots/picker.png" alt="The Lilliput page: pick Claude Code or Codex and a command" width="92%"/>
+  <br/><sub><b>Open the page, pick an agent.</b> Each button boots a fresh VM in the tab with that command.</sub>
+</p>
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="assets/screenshots/claude-version.png" alt="Claude Code prints 2.1.346 (Claude Code) inside the browser tab"/><br/><sub><b>Claude Code</b> · <code>claude --version</code> → <code>2.1.346 (Claude Code)</code></sub></td>
+<td width="50%" align="center"><img src="assets/screenshots/codex-version.png" alt="Codex prints codex-cli 0.174.0 inside the browser tab"/><br/><sub><b>Codex</b> · <code>codex --version</code> → <code>codex-cli 0.174.0</code></sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="assets/screenshots/claude-mcp.png" alt="claude mcp list: No MCP servers configured"/><br/><sub><code>claude mcp list</code> → <code>No MCP servers configured</code></sub></td>
+<td width="50%" align="center"><img src="assets/screenshots/codex-login.png" alt="codex login status: Not logged in"/><br/><sub><code>codex login status</code> → <code>Not logged in</code> (no login is baked in, on purpose)</sub></td>
+</tr>
+</table>
+
+What had to happen for this: the [**POPCNT fix**](#-the-bug-that-only-lived-in-the-browser) in QEMU-wasm (Claude Code died at startup in the tab without it), and a page that lets you **choose the agent** instead of always booting Claude.
 
 <img src="../assets/divider.svg" width="100%" alt=""/>
 
@@ -45,8 +73,10 @@ make            # kernel + rootfs                         ~10 min
 make test       # boot both agents, 10 checks             ~2 min
 make qemu-wasm  # QEMU → WebAssembly (docker)             ~1 h
 make browser    # assemble the static site in out/browser
-make serve      # → http://localhost:8099/index.html?cmd=/claude%20--version
+make serve      # → http://localhost:8099/   pick Claude Code or Codex
 ```
+
+Direct links skip the picker: `index.html?cmd=/claude%20--version`, `index.html?cmd=/codex%20login%20status`, or any command line, e.g. `?cmd=/claude%20doctor&mem=2G`.
 
 > [!TIP]
 > **You need:** x86-64 Linux · `git` `gcc` `make` `python3` `npm` `curl` `tar` `zstd` · `qemu-system-x86_64` (KVM makes tests fast) · `docker` for `make qemu-wasm` only (`DOCKER="sudo docker" make qemu-wasm` if your user is not in the docker group).
@@ -67,8 +97,9 @@ Everything lands in `out/`. `make clean` deletes it.
 | 🔵 &nbsp;**Claude Code** | `@anthropic-ai/claude-code-linux-x64@2.1.346` · **305,488,744 bytes** · sha256 `b76dfbed…` |
 | 🔴 &nbsp;**Codex** | `@openai/codex@0.174.0` musl build · **292,071,096 bytes** · sha256 `3ad531ae…` |
 | 📦 &nbsp;**Whole root filesystem** | **574 MB**: two binaries, six glibc libraries, CA certs and five files in `/etc` |
-| 🩹 &nbsp;**Patches on upstream** | **21** Unikraft + **7** app-elfloader + **1** QEMU-wasm build fix |
-| ✅ &nbsp;**End-to-end checks** | **10 / 10** on KVM and in browser-like emulation |
+| 🩹 &nbsp;**Patches on upstream** | **21** Unikraft + **7** app-elfloader + **2** QEMU-wasm (build fix + POPCNT fix) |
+| ✅ &nbsp;**End-to-end checks** | **10 / 10** on KVM and in browser-like emulation · **4 / 5** in a real Chrome tab |
+| 🌐 &nbsp;**In the tab** | ~**575 MiB** downloaded once per run · `codex --version` **~31 s** · `claude --version` **~56 s** |
 
 </div>
 
@@ -92,7 +123,7 @@ Everything lands in `out/`. `make clean` deletes it.
  └──────────────────────────────────────────────────────────────┘
 ```
 
-The page reads the command from the URL (`?cmd=/codex%20--version`). It fetches `manifest.json`, copies the kernel and every rootfs file into the WebAssembly filesystem, and starts QEMU with the same flags the tests use. The local server (`reproduce/web/serve.py`) sends the `COOP`/`COEP` headers that WebAssembly threads need.
+With no command in the URL the page shows the **agent picker**. With one (`?cmd=/codex%20--version`) it boots straight away. It fetches `manifest.json`, copies the kernel and every rootfs file into the WebAssembly filesystem, and starts QEMU with the same flags the tests use. The local server (`reproduce/web/serve.py`) sends the `COOP`/`COEP` headers that WebAssembly threads need.
 
 <img src="../assets/divider.svg" width="100%" alt=""/>
 
@@ -104,9 +135,10 @@ Every input is pinned in **[`reproduce/versions.env`](reproduce/versions.env)**:
 |:--|:--|:--|:--|
 | 🧠 kernel | [`kernel.sh`](reproduce/kernel.sh) | `unikraft` + `app-elfloader` + `lib-libelf` + `lib-lwip` at pinned commits, our [patches](reproduce/patches), [`kernel.config`](reproduce/configs/kernel.config) | `out/kernel/kernel.bin` |
 | 📦 rootfs | [`rootfs.sh`](reproduce/rootfs.sh) | both agents from npm, glibc 2.44 from the Arch archive, [`rootfs-skel/`](reproduce/rootfs-skel) | `out/rootfs/` |
-| ⚙️ qemu-wasm | [`qemu-wasm.sh`](reproduce/qemu-wasm.sh) | [ktock/qemu-wasm](https://github.com/ktock/qemu-wasm) at a pinned commit, built in its own Emscripten Dockerfile | `out/qemu-wasm/` |
+| ⚙️ qemu-wasm | [`qemu-wasm.sh`](reproduce/qemu-wasm.sh) | [ktock/qemu-wasm](https://github.com/ktock/qemu-wasm) at a pinned commit + [our 2 patches](reproduce/patches/qemu-wasm), built in its own Emscripten Dockerfile | `out/qemu-wasm/` |
 | 🌐 browser | [`browser.sh`](reproduce/browser.sh) | all of the above + [`web/`](reproduce/web) + xterm 5.3.0 / xterm-pty 0.10.1 from npm (no CDN) | `out/browser/` |
 | ✅ test | [`test.sh`](reproduce/test.sh) | `out/kernel` + `out/rootfs` | PASS/FAIL table |
+| 🖥️ test-browser | [`web/e2e-browser.sh`](reproduce/web/e2e-browser.sh) | the served site + headless Chrome | PASS/FAIL + a screenshot per check |
 
 > [!IMPORTANT]
 > The rootfs holds **no logins**. `claude -p hi` is *expected* to answer `Not logged in`. That proves the agent booted, parsed its config and reached its auth check. Never bake a `~/.claude` or `~/.codex/auth.json` into a page you publish.
@@ -162,14 +194,52 @@ Each check boots a **fresh copy** of the rootfs and passes only if the exact exp
 
 <img src="../assets/divider.svg" width="100%" alt=""/>
 
+## 🟢 Proof: in a real Chrome tab
+
+`make test` uses native QEMU in software mode to *imitate* the browser. [`reproduce/web/e2e-browser.sh`](reproduce/web/e2e-browser.sh) (`make test-browser`) runs the **same five checks in real tabs**: headless Chrome opens the page with `?cmd=…`, the WebAssembly QEMU boots the VM, and the check passes only if the expected text appears **and** the VM powers itself off cleanly (exit code 83).
+
+```text
+PASS  /claude --version      56.1 s   2.1.346 (Claude Code)              clean power-off
+FAIL  /claude -p hi          72.7 s   EPERM: mkdir '/tmp/claude-1000'    see below
+PASS  /claude mcp list       68.3 s   No MCP servers configured.         clean power-off
+PASS  /codex --version       31.0 s   codex-cli 0.174.0                  clean power-off
+PASS  /codex login status    31.9 s   Not logged in                      clean power-off
+
+4 passed, 1 failed
+```
+
+<sub>17 Dec 2026 · Chrome 158 headless on an x86-64 laptop · 1 GiB guest · the time includes downloading ~575 MiB from localhost.</sub>
+
+> [!WARNING]
+> **The one red check.** In the tab, `claude -p hi` stops at `EPERM: operation not permitted, mkdir '/tmp/claude-1000'`, every time (2 / 2 runs); one of them then also hit the known 9P fid crash at shutdown. The same command passes on KVM and in browser-like native emulation, so the difference is QEMU-wasm's 9P server, whose host is the browser's in-memory filesystem. The prime suspect is untranslated errno values (Emscripten numbers errors differently from Linux); a patch for that exists locally but is not in the published build yet. Not fixed, not hidden.
+
+<img src="../assets/divider.svg" width="100%" alt=""/>
+
+## 🔴 The bug that only lived in the browser
+
+Same kernel, same rootfs, same flags. Native QEMU: `claude --version` passes in 10 s. In the tab: **`panic: abort() called`**, right after `getcwd()`, with no system call in between.
+
+1. **Narrowing it.** The syscall-tracing kernel showed Claude Code's runtime (Bun, built on JavaScriptCore) aborting by itself, so the cause had to be a CPU instruction giving a different answer under WebAssembly.
+2. **The suspect.** At startup JavaScriptCore checks that the page size is a power of two: `popcount(sysconf(_SC_PAGESIZE)) == 1`. That compiles to the x86 **`POPCNT`** instruction.
+3. **The proof.** A 20-line test binary, `/pgtest`, run in the tab: `popcnt(4096)` came back **4** or **11** instead of **1**.
+4. **The cause.** In qemu-wasm's TCG backend (`tcg/wasm32/tcg-target.c.inc`) the `ctpop` ops were emitted with `args[1], args[2]` instead of `args[0], args[1]`, so the result went to the wrong register. The 32-bit form also forgot to widen its result to 64 bits.
+5. **The fix.** Three lines: [`reproduce/patches/qemu-wasm/0002-tcg-wasm32-fix-ctpop-operands.patch`](reproduce/patches/qemu-wasm/0002-tcg-wasm32-fix-ctpop-operands.patch). The same bug is tracked upstream in [ktock/qemu-wasm#52](https://github.com/ktock/qemu-wasm/issues/52) (reported by someone else); this patch is the fix we run. After the rebuild Claude Code prints its version and lists its MCP servers in the tab.
+
+Codex never hit it because its Rust runtime doesn't run that check, which is why Codex worked in the tab a day earlier.
+
+<img src="../assets/divider.svg" width="100%" alt=""/>
+
 ## 🟡 Status · honest limits
 
 | | Area | State |
 |:-:|:--|:--|
 | ✅ | **Both agents boot** | `--version`, `mcp list`, `login status`, and `-p` up to its auth check, on KVM and in software emulation |
 | ✅ | **Reproducible** | kernel and rootfs rebuilt from public sources reach 10 / 10 |
-| ✅ | **In a real tab** | QEMU-wasm boots a Unikraft kernel and runs a Linux ELF in Chrome |
-| 🟡 | **Agents in a real tab** | the site builds and serves. Browser-like mode passes; running both agents end to end in a tab is the next milestone |
+| ✅ | **Both agents in a real tab** | Claude Code and Codex boot in Chrome via QEMU-wasm: `claude --version`, `claude mcp list`, `codex --version`, `codex login status` pass. **4 / 5** checks |
+| 🔴 | **`claude -p` in the tab** | fails with `EPERM` creating `/tmp/claude-1000` on the tab's 9P filesystem (passes on KVM). [Details](#-proof-in-a-real-chrome-tab) |
+| ✅ | **Pick your agent** | the page opens on a picker (Claude Code or Codex); `?cmd=` links still boot directly |
+| 🟡 | **Clean qemu-wasm rebuild** | the published WebAssembly build was made incrementally with the POPCNT fix. A from-scratch `make qemu-wasm` with both patches hasn't been rerun yet |
+| 🟡 | **Interactive TUI in the tab** | the checks run one command and power off. A full interactive session (keyboard in, TUI out) in the tab is next |
 | 🟡 | **Network in the tab** | the page boots with no network card (`-nic none`). Browsers can't open raw sockets, so reaching the model APIs from a tab needs a relay; that design is still open |
 | 🟡 | **Sign-in** | no logins are baked in, on purpose. Bringing your own token to the tab is still to design |
 | ⛔ | **Agent sandboxes** | both agents' sandboxes want Linux namespaces. A unikernel has none. The VM, and the tab around it, *is* the sandbox |
@@ -189,10 +259,12 @@ lilliput/
 │   ├── qemu-wasm.sh         ⚙️  QEMU → WebAssembly in docker
 │   ├── browser.sh           🌐 assemble the static site
 │   ├── test.sh              ✅ the 10 end-to-end checks
-│   ├── patches/             🩹 unikraft (21) · app-elfloader (7) · qemu-wasm (1)
+│   ├── patches/             🩹 unikraft (21) · app-elfloader (7) · qemu-wasm (2)
 │   ├── configs/             ⚙️  kernel.config
 │   ├── rootfs-skel/         📁 /etc for the guest
-│   └── web/                 🖥️  index.html, agents-loader.js, serve.py, browser-run.mjs
+│   └── web/                 🖥️  index.html (picker + terminal), agents-loader.js, serve.py,
+│                                browser-run.mjs (headless-Chrome driver), e2e-browser.sh
+├── assets/screenshots/      📸 the in-tab runs shown above
 └── out/                     🏗️  everything built (git-ignored)
 ```
 
