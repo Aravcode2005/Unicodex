@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Claude Code + Codex on Unikraft, in the browser</title>
+    <link rel="stylesheet" href="./vendor/xterm.css" />
+  </head>
+  <body>
+    <div id="terminal"></div>
+    <script src="./agents-loader.js"></script>
+    <script type="module">
+      import './vendor/xterm.js';          // xterm@5.3.0, pinned
+      import './vendor/xterm-pty.js';      // xterm-pty@0.10.1, the version QEMU-wasm is built with
+      import initEmscriptenModule from './out.js';
+
+      const xterm = new Terminal({ cols: 120, rows: 40, scrollback: 5000 });
+      xterm.open(document.getElementById('terminal'));
+      window.xterm = xterm;
+
+      const { master, slave } = openpty();
+      xterm.loadAddon(master);
+
+      Module.pty = slave;
+      Module['mainScriptUrlOrBlob'] = location.origin + location.pathname.replace(/[^/]*$/, '') + 'out.js';
+      (async () => {
+        await initEmscriptenModule(Module);
+        const oldPoll = Module['TTY'].stream_ops.poll;
+        const pty = Module['pty'];
+        Module['TTY'].stream_ops.poll = function (stream, timeout) {
+          if (!pty.readable) {
+            return (pty.readable ? 1 : 0) | (pty.writable ? 4 : 0);
+          }
+          return oldPoll.call(stream, timeout);
+        };
+      })();
+
+      // Plain-text view of the terminal, for automated checks
+      window.terminalText = () => {
+        const b = xterm.buffer.active, out = [];
+        for (let i = 0; i < b.length; i++) out.push(b.getLine(i).translateToString(true));
+        return out.join('\n').replace(/\n+$/, '');
+      };
+    </script>
+  </body>
+</html>

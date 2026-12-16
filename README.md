@@ -27,6 +27,10 @@ Just a <b>~1 MB kernel</b>, <b>one ELF</b>, and an AI agent that writes code.</p
 
 </div>
 
+> [!TIP]
+> ### 🌐 New: [**Lilliput**](lilliput/)
+> The same kernel now boots the official **Claude Code** *and* **Codex**, rebuilds from public sources with one `make`, passes 10 / 10 end-to-end checks, and packs into a static site that runs QEMU as WebAssembly in a browser tab. **[→ lilliput/](lilliput/)**
+
 <img src="assets/divider.svg" width="100%" alt=""/>
 
 ## 🔵 What is this?
@@ -294,6 +298,7 @@ unicodex/
 │   └── config/             ⚙️  unicodex.config (virtio-console, 9p root, lwIP, no strace)
 ├── rootfs-skel/            📁 /etc + Codex config baked into the rootfs
 ├── tests/probes/           🔬 tiny C programs used to bisect termios / poll / threads
+├── lilliput/               🌐 Claude Code + Codex, reproducible build, browser site
 ├── assets/                 🎨 the pretty pictures
 └── docs/                   📖 BUGS.md + experiment reports
 ```

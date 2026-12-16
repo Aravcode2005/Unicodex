@@ -1,0 +1,381 @@
+From 1506d10863f72e3215e784542d5797b926923a60 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Wed, 16 Dec 2026 01:41:46 +0530
+Subject: [PATCH 19/21] lib/posix-process, lib/posix-futex: Fix signal wake-ups
+ for blocked threads
+
+JavaScriptCore suspends threads for GC with signals: signal the thread,
+wait for its handler to acknowledge, later send a resume signal that
+the handler waits for in sigsuspend(). This deadlocked in three ways:
+
+- A signal to a thread blocked in FUTEX_WAIT was only queued; the
+  thread never returned to deliver it. Add uk_futex_interrupt(), which
+  makes a waiting futex() return -EINTR, and call it when a thread-
+  or process-directed signal that the thread does not block is sent.
+- rt_sigsuspend() restored the original mask before the signal was
+  delivered at syscall exit, so the signal it waited for stayed blocked
+  and pending, and was later delivered again (a spurious suspend).
+  Keep the temporary mask until delivery at syscall exit, as Linux does.
+  Also return at once if a signal that the temporary mask lets through
+  is already pending.
+- rt_sigsuspend() and pause() never reset the thread state, so later
+  signals kept upping the semaphore and the next wait returned early.
+  Reset the state and re-check for a deliverable signal after waking.
+---
+ lib/posix-futex/exportsyms.uk            |  2 +-
+ lib/posix-futex/futex.c                  | 33 +++++++++++++++++++
+ lib/posix-futex/include/uk/futex.h       | 20 +++++++++++
+ lib/posix-process/signal/deliver.c       | 42 ++++++++++++++++++++++--
+ lib/posix-process/signal/pause.c         |  7 ++--
+ lib/posix-process/signal/rt_sigsuspend.c | 20 ++++++++---
+ lib/posix-process/signal/signal.c        | 42 ++++++++++++++++++++----
+ lib/posix-process/signal/signal.h        | 10 ++++++
+ 8 files changed, 159 insertions(+), 17 deletions(-)
+ create mode 100644 lib/posix-futex/include/uk/futex.h
+
+diff --git a/lib/posix-futex/exportsyms.uk b/lib/posix-futex/exportsyms.uk
+index 32986ffc..cc258b0d 100644
+--- a/lib/posix-futex/exportsyms.uk
++++ b/lib/posix-futex/exportsyms.uk
+@@ -1 +1 @@
+-# No public symbols
++uk_futex_interrupt
+diff --git a/lib/posix-futex/futex.c b/lib/posix-futex/futex.c
+index 06b60885..9420844a 100644
+--- a/lib/posix-futex/futex.c
++++ b/lib/posix-futex/futex.c
+@@ -61,6 +61,7 @@
+ #include <uk/spinlock.h>
+ #include <uk/lcpu.h>
+ #include <uk/plat/time.h>
++#include <uk/futex.h>
+ 
+ /** @struct uk_futex
+  *  @brief Futex structure.
+@@ -68,6 +69,7 @@
+ struct uk_futex {
+ 	uint32_t *uaddr; /** The futex address. */
+ 	struct uk_thread *thread; /** The thread waiting on the futex. */
++	int interrupted; /** Woken by uk_futex_interrupt() (signal) */
+ 	struct uk_list_head list_node; /** The list containing all the futexes
+ 					 * on which the threads are waiting.
+ 					 */
+@@ -145,6 +147,10 @@ static int futex_wait(uint32_t *uaddr, uint32_t val, const __nsec *timeout)
+ 			uk_spin_unlock(&futex_list_lock);
+ 			uk_lcpu_restore_irqf(irqf);
+ 
++			if (f_tmp->interrupted) {
++				uk_pr_debug("FUTEX_WAIT: Interrupted\n");
++				return -EINTR;
++			}
+ 			uk_pr_debug("FUTEX_WAIT: Woke up because of timeout\n");
+ 			return -ETIMEDOUT;
+ 		}
+@@ -155,6 +161,33 @@ static int futex_wait(uint32_t *uaddr, uint32_t val, const __nsec *timeout)
+ 	return 0;
+ }
+ 
++int uk_futex_interrupt(struct uk_thread *thread)
++{
++	struct uk_futex *f;
++	unsigned long irqf;
++	int woken = 0;
++
++	UK_ASSERT(thread);
++
++	irqf = uk_lcpu_save_irqf();
++	uk_spin_lock(&futex_list_lock);
++	uk_list_for_each_entry(f, &futex_list, list_node) {
++		if (f->thread == thread) {
++			/* Leave the entry in the list: futex_wait() removes
++			 * it and reports -EINTR.
++			 */
++			f->interrupted = 1;
++			uk_thread_wake(thread);
++			woken = 1;
++			break;
++		}
++	}
++	uk_spin_unlock(&futex_list_lock);
++	uk_lcpu_restore_irqf(irqf);
++
++	return woken;
++}
++
+ /**
+  * Wake up threads waiting on a futex.
+  *
+diff --git a/lib/posix-futex/include/uk/futex.h b/lib/posix-futex/include/uk/futex.h
+new file mode 100644
+index 00000000..622a36cd
+--- /dev/null
++++ b/lib/posix-futex/include/uk/futex.h
+@@ -0,0 +1,20 @@
++/* SPDX-License-Identifier: BSD-3-Clause */
++/* Copyright (c) 2026, Unikraft GmbH and The Unikraft Authors.
++ * Licensed under the BSD-3-Clause License (the "License").
++ * You may not use this file except in compliance with the License.
++ */
++
++#ifndef __UK_FUTEX_H__
++#define __UK_FUTEX_H__
++
++#include <uk/thread.h>
++
++/**
++ * Interrupt a FUTEX_WAIT of @thread, like a signal does on Linux.
++ * The interrupted futex() call returns -EINTR.
++ *
++ * @return 1 if @thread was waiting on a futex and was woken, 0 otherwise
++ */
++int uk_futex_interrupt(struct uk_thread *thread);
++
++#endif /* __UK_FUTEX_H__ */
+diff --git a/lib/posix-process/signal/deliver.c b/lib/posix-process/signal/deliver.c
+index 65f1eda2..a5eccdc6 100644
+--- a/lib/posix-process/signal/deliver.c
++++ b/lib/posix-process/signal/deliver.c
+@@ -89,6 +89,26 @@ bool pprocess_signal_is_deliverable(struct posix_thread *pthread, int signum)
+ 	return (!IS_MASKED(pthread, signum) && !IS_IGNORED(proc, signum));
+ }
+ 
++bool pprocess_signal_has_deliverable(struct posix_thread *pthread)
++{
++	struct posix_process *proc;
++	int signum;
++
++	UK_ASSERT(pthread);
++
++	proc = tid2pprocess(pthread->tid);
++	UK_ASSERT(proc);
++
++	pprocess_signal_foreach(signum) {
++		if (!IS_PENDING(pthread->signal->sigqueue, signum) &&
++		    !IS_PENDING(proc->signal->sigqueue, signum))
++			continue;
++		if (pprocess_signal_is_deliverable(pthread, signum))
++			return true;
++	}
++	return false;
++}
++
+ static void handle_self(struct uk_signal *sig, const struct kern_sigaction *ks,
+ 			struct ukarch_execenv *execenv)
+ {
+@@ -328,19 +348,33 @@ static void uk_signal_deliver(struct uk_syscall_exit_ctx *exit_ctx)
+ 	struct ukarch_execenv *execenv;
+ 	struct posix_thread *pthread;
+ 	struct posix_process *pproc;
++	bool restore_mask = false;
++	uk_sigset_t saved_mask;
+ 
+ 	UK_ASSERT(exit_ctx);
+ 
+ 	execenv = exit_ctx->execenv;
+ 
++	pthread = uk_pthread_current();
++
++	/* Returning from rt_sigsuspend(): deliver with the temporary mask
++	 * still in effect (like Linux), then restore the original mask.
++	 * Take the request first, so that syscalls made by the handlers do
++	 * not restore the mask early.
++	 */
++	if (pthread && pthread->signal->sigsuspend_restore) {
++		pthread->signal->sigsuspend_restore = false;
++		restore_mask = true;
++		saved_mask = pthread->signal->sigsuspend_saved_mask;
++	}
++
+ 	/* FIXME: This can go away once we eliminate the last syscall made
+ 	 *        by kernel context and pass execenv to syscalls in native
+ 	 *        mode.
+ 	 */
+ 	if (!execenv)
+-		return;
++		goto out;
+ 
+-	pthread = uk_pthread_current();
+ 	UK_ASSERT(pthread);
+ 
+ 	pproc = uk_pprocess_current();
+@@ -365,6 +399,10 @@ static void uk_signal_deliver(struct uk_syscall_exit_ctx *exit_ctx)
+ 	if (pthread->state == POSIX_THREAD_RUNNING ||
+ 	    pthread->state == POSIX_THREAD_BLOCKED_SIGNAL)
+ 		deliver_pending_thread(pthread, execenv);
++
++out:
++	if (restore_mask)
++		pthread->signal->mask = saved_mask;
+ }
+ 
+ uk_syscall_exittab_prio(uk_signal_deliver, UK_PRIO_BEFORE(UK_PRIO_LATEST));
+diff --git a/lib/posix-process/signal/pause.c b/lib/posix-process/signal/pause.c
+index 169c2774..9d727d4d 100644
+--- a/lib/posix-process/signal/pause.c
++++ b/lib/posix-process/signal/pause.c
+@@ -22,8 +22,11 @@ UK_SYSCALL_R_DEFINE(int, pause)
+ 	/* Return as soon as a signal is queued. The signal will
+ 	 * be delivered at syscall exit.
+ 	 */
+-	pthread->state = POSIX_THREAD_BLOCKED_SIGNAL;
+-	uk_semaphore_down(&pthread->signal->deliver_semaphore);
++	while (!pprocess_signal_has_deliverable(pthread)) {
++		pthread->state = POSIX_THREAD_BLOCKED_SIGNAL;
++		uk_semaphore_down(&pthread->signal->deliver_semaphore);
++		pthread->state = POSIX_THREAD_RUNNING;
++	}
+ 
+ 	return -EINTR;
+ }
+diff --git a/lib/posix-process/signal/rt_sigsuspend.c b/lib/posix-process/signal/rt_sigsuspend.c
+index 3faf3d1b..9e50e8ad 100644
+--- a/lib/posix-process/signal/rt_sigsuspend.c
++++ b/lib/posix-process/signal/rt_sigsuspend.c
+@@ -36,12 +36,22 @@ UK_LLSYSCALL_R_DEFINE(int, rt_sigsuspend,
+ 	saved_mask = pthread->signal->mask;
+ 	pthread->signal->mask = suspend_mask;
+ 
+-	/* Wait for signal */
+-	pthread->state = POSIX_THREAD_BLOCKED_SIGNAL;
+-	uk_semaphore_down(&pthread->signal->deliver_semaphore);
++	/* Wait until a signal is pending that the temporary mask lets
++	 * through. Such a signal may have been queued already, while it
++	 * was blocked by the original mask. The semaphore may also carry
++	 * stale counts from earlier wake-ups, so re-check after each.
++	 */
++	while (!pprocess_signal_has_deliverable(pthread)) {
++		pthread->state = POSIX_THREAD_BLOCKED_SIGNAL;
++		uk_semaphore_down(&pthread->signal->deliver_semaphore);
++		pthread->state = POSIX_THREAD_RUNNING;
++	}
+ 
+-	/* Restore mask */
+-	pthread->signal->mask = saved_mask;
++	/* The signal is delivered at syscall exit with the temporary mask
++	 * in effect; the original mask is restored afterwards.
++	 */
++	pthread->signal->sigsuspend_saved_mask = saved_mask;
++	pthread->signal->sigsuspend_restore = true;
+ 
+ 	return -EINTR;
+ }
+diff --git a/lib/posix-process/signal/signal.c b/lib/posix-process/signal/signal.c
+index 87ae05e5..615dd3d2 100644
+--- a/lib/posix-process/signal/signal.c
++++ b/lib/posix-process/signal/signal.c
+@@ -8,6 +8,10 @@
+ #include <uk/refcount.h>
+ #include <uk/semaphore.h>
+ 
++#if CONFIG_LIBPOSIX_FUTEX
++#include <uk/futex.h>
++#endif /* CONFIG_LIBPOSIX_FUTEX */
++
+ #include "process.h"
+ #include "sigset.h"
+ #include "siginfo.h"
+@@ -203,13 +207,36 @@ int pprocess_signal_send(struct posix_process *proc, int signum,
+ 	return 0;
+ }
+ 
+-static void pprocess_signal_wake_paused(struct posix_process *pproc)
++/* Make @thread notice a signal it does not block: wake it from
++ * pause()/rt_sigsuspend(), or interrupt a futex wait (-EINTR) so that the
++ * signal is delivered when that syscall returns, as on Linux. Without the
++ * latter, a handshake like JavaScriptCore's thread suspension for GC
++ * (signal the thread, then wait for its handler) deadlocks whenever the
++ * target thread is blocked on a futex.
++ */
++static void pthread_signal_notify(struct posix_thread *thread, int signum)
++{
++	if (thread->state == POSIX_THREAD_BLOCKED_SIGNAL) {
++		uk_semaphore_up(&thread->signal->deliver_semaphore);
++		return;
++	}
++#if CONFIG_LIBPOSIX_FUTEX
++	if (signum && !IS_MASKED(thread, signum) && thread->thread &&
++	    thread->thread != uk_thread_current())
++		uk_futex_interrupt(thread->thread);
++#endif /* CONFIG_LIBPOSIX_FUTEX */
++}
++
++static void pprocess_signal_wake_paused(struct posix_process *pproc,
++					int signum)
+ {
+ 	struct posix_thread *thread, *threadn;
+ 
+ 	uk_pprocess_foreach_pthread(pproc, thread, threadn) {
+-		if (thread->state == POSIX_THREAD_BLOCKED_SIGNAL)
+-			uk_semaphore_up(&thread->signal->deliver_semaphore);
++		if (thread->state == POSIX_THREAD_BLOCKED_SIGNAL ||
++		    (signum && !IS_MASKED(thread, signum))) {
++			pthread_signal_notify(thread, signum);
++		}
+ 	}
+ }
+ 
+@@ -237,7 +264,7 @@ static int pprocess_signal_pgrp_do(pid_t pgid, int signum, siginfo_t *siginfo)
+ 		rc = pprocess_signal_send(pproc, signum, siginfo);
+ 		if (unlikely(rc))
+ 			return rc;
+-		pprocess_signal_wake_paused(pproc);
++		pprocess_signal_wake_paused(pproc, signum);
+ 	}
+ 
+ 	if (!found)
+@@ -310,7 +337,7 @@ int pprocess_signal_process_do(pid_t pid, int signum, siginfo_t *siginfo)
+ 		return rc;
+ 
+ 	/* Wake up any threads that may be paused */
+-	pprocess_signal_wake_paused(pproc);
++	pprocess_signal_wake_paused(pproc, signum);
+ 
+ 	return 0;
+ }
+@@ -348,8 +375,7 @@ int pprocess_signal_thread_do(int tid, int signum, siginfo_t *siginfo)
+ 		return rc;
+ 	}
+ 
+-	if (pthread->state == POSIX_THREAD_BLOCKED_SIGNAL)
+-		uk_semaphore_up(&pthread->signal->deliver_semaphore);
++	pthread_signal_notify(pthread, signum);
+ 
+ #if CONFIG_LIBPOSIX_PROCESS_SIGNALFD
+ 	pthread_signal_files_notify(pproc, pthread, signum);
+@@ -431,6 +457,8 @@ int pprocess_signal_tdesc_init(struct posix_thread *thread)
+ 	td = thread->signal;
+ 
+ 	uk_sigemptyset(&td->mask);
++	uk_sigemptyset(&td->sigsuspend_saved_mask);
++	td->sigsuspend_restore = false;
+ 	uk_sigemptyset(&td->sigqueue.pending);
+ 
+ 	pprocess_signal_foreach(signum)
+diff --git a/lib/posix-process/signal/signal.h b/lib/posix-process/signal/signal.h
+index 6bdeea14..4cd65fd7 100644
+--- a/lib/posix-process/signal/signal.h
++++ b/lib/posix-process/signal/signal.h
+@@ -199,6 +199,11 @@ struct uk_signal_pdesc {
+  */
+ struct uk_signal_tdesc {
+ 	uk_sigset_t mask;
++	/* rt_sigsuspend(): mask to restore once pending signals have been
++	 * delivered (with the temporary mask in effect) at syscall exit.
++	 */
++	uk_sigset_t sigsuspend_saved_mask;
++	bool sigsuspend_restore;
+ 	uk_sigset_t sigwait_set;
+ 	struct uk_signal_queue sigqueue;
+ 	struct uk_semaphore deliver_semaphore;
+@@ -320,6 +325,11 @@ void pprocess_signal_arch_get_ucontext(ucontext_t *ucontext,
+  */
+ bool pprocess_signal_is_deliverable(struct posix_thread *pthread, int signum);
+ 
++/* Is any signal pending for @pthread (or its process) that @pthread would
++ * accept with its current mask?
++ */
++bool pprocess_signal_has_deliverable(struct posix_thread *pthread);
++
+ #if CONFIG_LIBPOSIX_PROCESS_SIGNALFD
+ /* Add a signal file to a process in order to track it */
+ static inline

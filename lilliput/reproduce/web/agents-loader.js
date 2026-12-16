@@ -1,0 +1,70 @@
+// Loads the kernel, firmware and the agents' rootfs into the Emscripten
+// filesystem before QEMU starts, and builds QEMU's command line from the URL.
+//
+//   index.html?cmd=/claude%20--version&mem=1G
+//
+// No backend: every file is fetched as a static asset from this origin and
+// the whole VM runs inside this tab.
+var Module = typeof Module !== 'undefined' ? Module : {};
+
+(function () {
+  const params = new URLSearchParams(location.search);
+  const cmd = params.get('cmd') || '/claude --version';
+  const mem = params.get('mem') || '1G';
+
+  window.__agent = { cmd, mem, status: 'loading', loadedMiB: 0, exit: null, t0: performance.now() };
+
+  Module['arguments'] = [
+    '-m', mem,
+    '-accel', 'tcg,tb-size=500',
+    '-cpu', 'max',
+    '-L', '/pack/',
+    '-bios', '/pack/bios-256k.bin',
+    '-nodefaults', '-display', 'none', '-monitor', 'none',
+    '-nic', 'none',
+    // kernel log and the app console share the terminal
+    '-chardev', 'stdio,id=c0,mux=on,signal=off',
+    '-serial', 'chardev:c0',
+    '-device', 'virtio-serial-pci',
+    '-device', 'virtconsole,chardev=c0',
+    '-device', 'isa-debug-exit',
+    '-fsdev', 'local,id=fs0,path=/pack/rootfs,security_model=none',
+    '-device', 'virtio-9p-pci,fsdev=fs0,mount_tag=fs1',
+    '-kernel', '/pack/kernel.bin',
+    '-append', 'posix_tty.console=hvc0 -- ' + cmd,
+  ];
+
+  Module['onExit'] = function (code) {
+    window.__agent.exit = code;
+    window.__agent.status = 'exited';
+    window.__agent.seconds = (performance.now() - window.__agent.t0) / 1000;
+    console.log('QEMU_EXIT=' + code);
+  };
+
+  Module['preRun'] = Module['preRun'] || [];
+  Module['preRun'].push(function () {
+    if (Module['ENVIRONMENT_IS_PTHREAD']) return;
+    Module['addRunDependency']('agents-rootfs');
+    (async () => {
+      const FS = Module['FS'];
+      const m = await (await fetch('manifest.json')).json();
+      for (const d of m.dirs) FS.mkdirTree('/' + d);
+      let loaded = 0;
+      for (const f of m.files) {
+        const buf = new Uint8Array(await (await fetch(f.p)).arrayBuffer());
+        if (buf.length !== f.s) throw new Error(f.p + ': got ' + buf.length + ' of ' + f.s + ' bytes');
+        FS.writeFile('/' + f.p, buf, { canOwn: true });
+        FS.chmod('/' + f.p, f.x ? 0o755 : 0o644);
+        loaded += f.s;
+        window.__agent.loadedMiB = Math.round(loaded / 1048576);
+      }
+      for (const l of m.links) FS.symlink(l.t, '/' + l.p);
+      window.__agent.status = 'booting';
+      window.__agent.tBoot = performance.now();
+      Module['removeRunDependency']('agents-rootfs');
+    })().catch((e) => {
+      window.__agent.status = 'load-error: ' + e.message;
+      console.error(e);
+    });
+  });
+})();

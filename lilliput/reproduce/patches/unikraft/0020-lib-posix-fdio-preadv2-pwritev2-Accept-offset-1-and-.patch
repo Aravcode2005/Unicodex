@@ -1,0 +1,64 @@
+From dceb9a8c459031acb6ee78e5e7c2844a60350221 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Wed, 16 Dec 2026 01:41:46 +0530
+Subject: [PATCH 20/21] lib/posix-fdio: preadv2/pwritev2: Accept offset -1 and
+ RWF_NOWAIT
+
+offset -1 means "use the file position", which the code handles but
+the argument check rejected (offset < 0). RWF_NOWAIT returned EINVAL;
+implement it as one non-blocking attempt (-EAGAIN if no data). Bun
+reads stdin with preadv2(fd, iov, 1, -1, RWF_NOWAIT) and only falls back
+to read() on EOPNOTSUPP/ENOSYS: on EINVAL it treated the terminal as
+closed and exited on the first key press.
+---
+ lib/posix-fdio/fdio.c | 21 ++++++++++++++-------
+ 1 file changed, 14 insertions(+), 7 deletions(-)
+
+diff --git a/lib/posix-fdio/fdio.c b/lib/posix-fdio/fdio.c
+index 5be9c5a0..7ec3c4ac 100644
+--- a/lib/posix-fdio/fdio.c
++++ b/lib/posix-fdio/fdio.c
+@@ -160,20 +160,24 @@ ssize_t uk_sys_preadv2(struct uk_ofile *of, const struct iovec *iov, int iovcnt,
+ 	int use_pos;
+ 	int iolock;
+ 
+-	if (unlikely(flags & RWF_NOWAIT)) {
+-		uk_pr_warn_once("STUB: preadv2 flag RWF_NOWAIT not supported");
+-		return -EINVAL; /* Not supported */
+-	}
+-
+ 	mode = of->mode;
+ 
++	/* RWF_NOWAIT: a single attempt that fails with -EAGAIN instead of
++	 * blocking when no data is available, like on O_NONBLOCK files.
++	 * (Bun reads stdin this way and only falls back to read() on
++	 * EOPNOTSUPP/ENOSYS, so rejecting the flag broke terminal input.)
++	 */
++	if (flags & RWF_NOWAIT)
++		mode |= O_NONBLOCK;
++
+ 	if (unlikely(!_CAN_READ(mode)))
+ 		return -EINVAL;
+ 	if (unlikely(iovcnt < 0))
+ 		return -EINVAL;
+ 	if (unlikely(!iov && iovcnt))
+ 		return -EFAULT;
+-	if (unlikely(offset < 0))
++	/* -1 means "use and update the file position", like readv() */
++	if (unlikely(offset < -1))
+ 		return -EINVAL;
+ 
+ 	seekable = _IS_SEEKABLE(mode);
+@@ -338,8 +342,11 @@ ssize_t uk_sys_pwritev2(struct uk_ofile *of, const struct iovec *iov,
+ 		return -EINVAL;
+ 	if (unlikely(!iov && iovcnt))
+ 		return -EFAULT;
+-	if (unlikely(offset < 0))
++	/* -1 means "use and update the file position", like writev() */
++	if (unlikely(offset < -1))
+ 		return -EINVAL;
++	if (flags & RWF_NOWAIT)
++		mode |= O_NONBLOCK;
+ 
+ 	seekable = _IS_SEEKABLE(mode);
+ 	use_pos = seekable && offset == -1;

@@ -1,0 +1,159 @@
+From e2864804a79ae787bc401411a315f1a94f2a8f49 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Wed, 16 Dec 2026 01:16:00 +0530
+Subject: [PATCH 15/21] lib/posix-process: Record the executable path of a
+ process
+
+execve() stores the (absolute) path of the loaded executable in the
+process; fork children inherit it. uk_posix_process_exe_path() makes
+it available, e.g., for /proc/self/exe emulation.
+---
+ lib/posix-process/execve.c             |  5 +++
+ lib/posix-process/exportsyms.uk        |  2 ++
+ lib/posix-process/include/uk/process.h |  7 ++++
+ lib/posix-process/process.c            | 50 ++++++++++++++++++++++++++
+ lib/posix-process/process.h            |  1 +
+ 5 files changed, 65 insertions(+)
+
+diff --git a/lib/posix-process/execve.c b/lib/posix-process/execve.c
+index 92844397..f7d58000 100644
+--- a/lib/posix-process/execve.c
++++ b/lib/posix-process/execve.c
+@@ -192,6 +192,11 @@ UK_SYSCALL_R_E_DEFINE(int, execve, const char *, pathname,
+ 	}
+ 	pprocess_cleanup(uk_pprocess_current());
+ 
++	/* For /proc/self/exe. Only absolute paths are recorded. */
++	if (pathname[0] == '/' &&
++	    unlikely(uk_posix_process_set_exe_path(pathname)))
++		uk_pr_warn("%s: Could not record executable path\n", pathname);
++
+ 	/* Prepare switch to the new context.
+ 	 *
+ 	 * Update this thread's ctx and stack. We then need to free the old
+diff --git a/lib/posix-process/exportsyms.uk b/lib/posix-process/exportsyms.uk
+index b2016f4d..b1587ecb 100644
+--- a/lib/posix-process/exportsyms.uk
++++ b/lib/posix-process/exportsyms.uk
+@@ -58,3 +58,5 @@ tgkill
+ signalfd
+ uk_posix_process_create_pthread
+ uk_posix_process_run
++uk_posix_process_set_exe_path
++uk_posix_process_exe_path
+diff --git a/lib/posix-process/include/uk/process.h b/lib/posix-process/include/uk/process.h
+index 0513a786..2bb3b550 100644
+--- a/lib/posix-process/include/uk/process.h
++++ b/lib/posix-process/include/uk/process.h
+@@ -65,6 +65,13 @@ static inline int uk_sys_setrlimit(int resource, const struct rlimit *rlim)
+ 				DECONST(struct rlimit *, rlim), NULL);
+ }
+ 
++/* Record @path (copied) as the executable of the current process, as
++ * reported by /proc/self/exe. Returns 0 or a negative errno.
++ */
++int uk_posix_process_set_exe_path(const char *path);
++/* Executable path of the current process, or NULL if unknown */
++const char *uk_posix_process_exe_path(void);
++
+ pid_t uk_sys_gettid(void);
+ pid_t uk_sys_getppid(void);
+ pid_t uk_sys_getpid(void);
+diff --git a/lib/posix-process/process.c b/lib/posix-process/process.c
+index aee78538..9f9faae9 100644
+--- a/lib/posix-process/process.c
++++ b/lib/posix-process/process.c
+@@ -12,6 +12,7 @@
+ #include <sys/types.h>
+ #include <stddef.h>
+ #include <errno.h>
++#include <string.h>
+ #include <uk/config.h>
+ #include <uk/syscall.h>
+ 
+@@ -276,6 +277,16 @@ struct posix_process *pprocess_create(struct uk_alloc *a,
+ 	uk_semaphore_init(&pprocess->wait_semaphore, 0);
+ 	uk_semaphore_init(&pprocess->exit_semaphore, 0);
+ 
++	/* A forked child runs the same executable (best effort) */
++	if (parent_pprocess && parent_pprocess->exe_path) {
++		__sz len = strlen(parent_pprocess->exe_path) + 1;
++
++		pprocess->exe_path = uk_malloc(a, len);
++		if (pprocess->exe_path)
++			memcpy(pprocess->exe_path, parent_pprocess->exe_path,
++			       len);
++	}
++
+ 	/* Check if we have a pthread structure already for this thread
+ 	 * or if we need to allocate one
+ 	 */
+@@ -351,6 +362,8 @@ err_free_pprocess:
+ #if CONFIG_LIBPOSIX_PROCESS_SIGNAL
+ 	pprocess_signal_pdesc_free(pprocess);
+ #endif /* CONFIG_LIBPOSIX_PROCESS_SIGNAL */
++	if (pprocess->exe_path)
++		uk_free(a, pprocess->exe_path);
+ 	uk_free(a, pprocess);
+ err_out:
+ 	return ERR2PTR(ret);
+@@ -507,6 +520,8 @@ void pprocess_release(struct posix_process *pprocess)
+ 
+ 	pid_process[pid] = NULL;
+ 
++	if (pprocess->exe_path)
++		uk_free(pprocess->_a, pprocess->exe_path);
+ 	uk_free(pprocess->_a, pprocess);
+ 
+ 	uk_pr_debug("pid %d released\n", pid);
+@@ -715,3 +730,38 @@ UK_SYSCALL_R_DEFINE(pid_t, getpid)
+ {
+ 	return uk_sys_getpid();
+ }
++
++int uk_posix_process_set_exe_path(const char *path)
++{
++	struct posix_thread *pthread;
++	struct posix_process *pprocess;
++	char *copy;
++	__sz len;
++
++	UK_ASSERT(path);
++
++	pthread = uk_pthread_current();
++	if (unlikely(!pthread || !pthread->process))
++		return -ESRCH;
++	pprocess = pthread->process;
++
++	len = strlen(path) + 1;
++	copy = uk_malloc(pprocess->_a, len);
++	if (unlikely(!copy))
++		return -ENOMEM;
++	memcpy(copy, path, len);
++
++	if (pprocess->exe_path)
++		uk_free(pprocess->_a, pprocess->exe_path);
++	pprocess->exe_path = copy;
++	return 0;
++}
++
++const char *uk_posix_process_exe_path(void)
++{
++	struct posix_thread *pthread = uk_pthread_current();
++
++	if (!pthread || !pthread->process)
++		return NULL;
++	return pthread->process->exe_path;
++}
+diff --git a/lib/posix-process/process.h b/lib/posix-process/process.h
+index 2d5a6c4c..edfb52d8 100644
+--- a/lib/posix-process/process.h
++++ b/lib/posix-process/process.h
+@@ -82,6 +82,7 @@ struct posix_process {
+ #endif /* CONFIG_LIBPOSIX_PROCESS_SIGNAL */
+ 	struct uk_semaphore wait_semaphore;
+ 	struct uk_semaphore exit_semaphore;
++	char *exe_path; /* absolute path of the executable, or NULL */
+ 	enum posix_process_state state;
+ 	__u64 exit_signal;
+ 	int exit_status;

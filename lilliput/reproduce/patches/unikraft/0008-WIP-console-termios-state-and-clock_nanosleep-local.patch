@@ -1,0 +1,287 @@
+From 7f70fce39f410ef495876af74a5628f4656c93ea Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Tue, 15 Dec 2026 22:09:26 +0530
+Subject: [PATCH 08/21] WIP: console termios state and clock_nanosleep (local)
+
+Local changes made earlier during Codex bring-up. Overlaps with upstream
+PRs #1978 (console TCSETS) and #1973 (clock_nanosleep); keep local only.
+
+Signed-off-by: Arav <aravlead@gmail.com>
+---
+ lib/posix-time/time.c        |  42 ++++++++++-
+ lib/ukfile-console/console.c | 136 ++++++++++++++++++++++++-----------
+ 2 files changed, 134 insertions(+), 44 deletions(-)
+
+diff --git a/lib/posix-time/time.c b/lib/posix-time/time.c
+index a9f0770b..98b975fd 100644
+--- a/lib/posix-time/time.c
++++ b/lib/posix-time/time.c
+@@ -271,11 +271,47 @@ int uk_sys_clock_nanosleep(clockid_t clockid, int flags,
+ 			   const struct timespec *request,
+ 			   struct timespec *remain)
+ {
+-	if ((clockid == CLOCK_REALTIME) && !(flags & TIMER_ABSTIME))
++	struct timespec now, rel;
++	int rc;
++
++	switch (clockid) {
++	case CLOCK_REALTIME:
++	case CLOCK_MONOTONIC:
++	case CLOCK_BOOTTIME:
++		break;
++	default:
++		/* Returning 0 here without sleeping turns callers' sleep
++		 * loops into busy loops that starve every other thread
++		 * under a cooperative scheduler.
++		 */
++		return -EINVAL;
++	}
++
++	if (!request)
++		return -EFAULT;
++	if (request->tv_nsec < 0 || request->tv_nsec > 999999999)
++		return -EINVAL;
++
++	if (!(flags & TIMER_ABSTIME))
+ 		return uk_sys_nanosleep(request, remain);
+ 
+-	UK_WARN_STUBBED();
+-	return 0;
++	/* Absolute deadline: sleep for the time left until it. `remain`
++	 * is not updated for absolute sleeps (as on Linux).
++	 */
++	rc = uk_sys_clock_gettime(clockid, &now);
++	if (rc)
++		return rc;
++	if (now.tv_sec > request->tv_sec ||
++	    (now.tv_sec == request->tv_sec && now.tv_nsec >= request->tv_nsec))
++		return 0;
++
++	rel.tv_sec = request->tv_sec - now.tv_sec;
++	rel.tv_nsec = request->tv_nsec - now.tv_nsec;
++	if (rel.tv_nsec < 0) {
++		rel.tv_sec--;
++		rel.tv_nsec += 1000000000L;
++	}
++	return uk_sys_nanosleep(&rel, NULL);
+ }
+ 
+ UK_SYSCALL_R_DEFINE(int, clock_nanosleep, clockid_t, clockid, int, flags,
+diff --git a/lib/ukfile-console/console.c b/lib/ukfile-console/console.c
+index ad53d890..f81c7632 100644
+--- a/lib/ukfile-console/console.c
++++ b/lib/ukfile-console/console.c
+@@ -49,34 +49,63 @@ static const char SERIAL_VOLID[] = "serial_vol";
+ #define SERIAL_EOT 04
+ 
+ #define SERIAL_TERMIOS_IFLAGS (IUTF8|ICRNL)
++#if CONFIG_LIBUKFILE_CONSOLE_OUT_NOCARRIAGERETURN
+ #define SERIAL_TERMIOS_OFLAGS (0)
++#else
++#define SERIAL_TERMIOS_OFLAGS (OPOST|ONLCR)
++#endif
+ #define SERIAL_TERMIOS_CFLAGS (CREAD|CS8|B38400)
+ #define SERIAL_TERMIOS_LFLAGS (ICANON|ECHO)
+ 
+ /* Linux only fills in 19 chars; bincompat might expect this */
+ #define KNCCS 19
+ 
+-/* Values taken from termios(3) from Linux man-pages 6.05 */
+-static const char SERIAL_TERMIOS_CONTROL_CHARS[KNCCS] = {
+-	[VDISCARD] = 017,
+-	[VEOF] = SERIAL_EOT,
+-	[VEOL] = 0,
+-	[VEOL2] = 0,
+-	[VERASE] = 0177,
+-	[VINTR] = 003,
+-	[VKILL] = 025,
+-	[VLNEXT] = 026,
+-	[VMIN] = 1,
+-	[VQUIT] = 034,
+-	[VREPRINT] = 022,
+-	[VSTART] = 021,
+-	[VSTOP] = 023,
+-	[VSUSP] = 032,
+-	[VSWTC] = 0,
+-	[VTIME] = 0,
+-	[VWERASE] = 027,
++/* Defaults below are taken from termios(3) from Linux man-pages 6.05 */
++
++/* Terminal settings of the console, as set by TCSETS and read by TCGETS.
++ * Raw-mode TUIs (cfmakeraw) clear ICRNL, ECHO and OPOST and rely on that:
++ * e.g. an Enter key ('\r') turned into '\n' reads as Ctrl-J, not Enter.
++ * There is one console, so this state is shared by all its open files,
++ * like a Linux tty's.
++ */
++static struct {
++	tcflag_t iflag, oflag, cflag, lflag;
++	cc_t cc[KNCCS];
++} serial_tios = {
++	.iflag = SERIAL_TERMIOS_IFLAGS,
++	.oflag = SERIAL_TERMIOS_OFLAGS,
++	.cflag = SERIAL_TERMIOS_CFLAGS,
++	.lflag = SERIAL_TERMIOS_LFLAGS,
++	.cc = {
++		[VDISCARD] = 017, [VEOF] = SERIAL_EOT, [VERASE] = 0177,
++		[VINTR] = 003, [VKILL] = 025, [VLNEXT] = 026, [VMIN] = 1,
++		[VQUIT] = 034, [VREPRINT] = 022, [VSTART] = 021,
++		[VSTOP] = 023, [VSUSP] = 032, [VWERASE] = 027,
++	},
+ };
+ 
++static inline int serial_out_crlf(void)
++{
++	tcflag_t o = serial_tios.oflag;
++
++	return (o & OPOST) && (o & ONLCR);
++}
++
++/* Apply input flags to bytes just read: ICRNL maps every '\r' to '\n'. */
++static inline void serial_in_map(char *buf, __sz len)
++{
++	if (!(serial_tios.iflag & ICRNL))
++		return;
++	for (__sz i = 0; i < len; i++)
++		if (buf[i] == '\r')
++			buf[i] = '\n';
++}
++
++static inline int serial_echo(void)
++{
++	return !!(serial_tios.lflag & ECHO);
++}
++
+ struct consolefd_alloc {
+ 	/* Allocator used to create this console file */
+ 	struct uk_alloc *a;
+@@ -127,6 +156,8 @@ static inline __ssz _console_out(struct uk_console *cons,
+ 		return 0;
+ 	if (unlikely(!buf))
+ 		return -EINVAL;
++	if (!serial_out_crlf())
++		return uk_console_out_direct(cons, buf, len);
+ 
+ 	while (l > 0) {
+ 		next_nl = memchr(buf, '\n', l);
+@@ -180,6 +211,8 @@ static inline __ssz _console_out_nb(struct uk_console *cons,
+ 		return 0;
+ 	if (unlikely(!buf))
+ 		return -EINVAL;
++	if (!serial_out_crlf())
++		return uk_console_out_direct(cons, buf, len);
+ 
+ 	while (l > 0) {
+ 		next_nl = memchr(buf, '\n', l);
+@@ -259,12 +292,12 @@ static ssize_t serial_read(const struct uk_file *f,
+ 		total += bytes_read;
+ 
+ 		last = buf + bytes_read - 1;
+-		if (*last == '\r')
+-			*last = '\n';
++		serial_in_map(buf, bytes_read);
+ 
+ #if !CONFIG_LIBUKFILE_CONSOLE_IN_NOECHOBACK
+ 		/* Echo the input to the console (NOT stdout!) */
+-		_console_out(cons, buf, bytes_read);
++		if (serial_echo())
++			_console_out(cons, buf, bytes_read);
+ #endif /* !CONFIG_LIBUKFILE_CONSOLE_IN_NOECHOBACK */
+ 
+ 		if (*last == '\n')
+@@ -336,12 +369,12 @@ static ssize_t serial_read_async(const struct uk_file *f,
+ 		total += rc;
+ 
+ 		last = buf + rc - 1;
+-		if (*last == '\r')
+-			*last = '\n';
++		serial_in_map(buf, (__sz)rc);
+ 
+ #if !CONFIG_LIBUKFILE_CONSOLE_IN_NOECHOBACK
+ 		/* Echo only the bytes actually read, not the full iov len. */
+-		_console_out(cons, buf, (__sz)rc);
++		if (serial_echo())
++			_console_out(cons, buf, (__sz)rc);
+ #endif /* !CONFIG_LIBUKFILE_CONSOLE_IN_NOECHOBACK */
+ 
+ 		if (*last == '\n' || *last == SERIAL_EOT)
+@@ -478,12 +511,12 @@ static int serial_ctl(const struct uk_file *f __maybe_unused,
+                        memset(tc,0,sizeof(*tc));
+ 
+ 
+-                       tc->c_iflag = SERIAL_TERMIOS_IFLAGS;
+-                       tc->c_oflag = SERIAL_TERMIOS_OFLAGS;
+-                       tc->c_cflag = SERIAL_TERMIOS_CFLAGS;
+-                       tc->c_lflag = SERIAL_TERMIOS_LFLAGS;
++                       tc->c_iflag = serial_tios.iflag;
++                       tc->c_oflag = serial_tios.oflag;
++                       tc->c_cflag = serial_tios.cflag;
++                       tc->c_lflag = serial_tios.lflag;
+ 
+-                       memcpy(tc->c_cc,SERIAL_TERMIOS_CONTROL_CHARS,KNCCS);
++                       memcpy(tc->c_cc, serial_tios.cc, KNCCS);
+                        tc->c_ispeed = 38400;
+                        tc->c_ospeed = 38400;
+     
+@@ -492,11 +525,16 @@ static int serial_ctl(const struct uk_file *f __maybe_unused,
+                 
+                 case(int)UK_LINUX_TCSETS2:
+                 {
+-                          if(!arg1)
+-                          {
+-                            return -EFAULT;
+-                          }
+-                    uk_pr_warn_once("Extended serial file settings stubbed\n");
++                    const struct linux_termios2 *tc =
++                        (const struct linux_termios2 *)arg1;
++
++                    if (unlikely(!tc))
++                        return -EFAULT;
++                    serial_tios.iflag = tc->c_iflag;
++                    serial_tios.oflag = tc->c_oflag;
++                    serial_tios.cflag = tc->c_cflag;
++                    serial_tios.lflag = tc->c_lflag;
++                    memcpy(serial_tios.cc, tc->c_cc, KNCCS);
+                     return 0;
+ 
+                 }
+@@ -505,18 +543,34 @@ static int serial_ctl(const struct uk_file *f __maybe_unused,
+ 		{
+ 			struct termios *tc = (struct termios *)arg1;
+ 
+-			tc->c_iflag = SERIAL_TERMIOS_IFLAGS;
+-			tc->c_oflag = SERIAL_TERMIOS_OFLAGS;
+-			tc->c_cflag = SERIAL_TERMIOS_CFLAGS;
+-			tc->c_lflag = SERIAL_TERMIOS_LFLAGS;
+-			memcpy(tc->c_cc, SERIAL_TERMIOS_CONTROL_CHARS, KNCCS);
++			if (unlikely(!tc))
++				return -EFAULT;
++			tc->c_iflag = serial_tios.iflag;
++			tc->c_oflag = serial_tios.oflag;
++			tc->c_cflag = serial_tios.cflag;
++			tc->c_lflag = serial_tios.lflag;
++			memcpy(tc->c_cc, serial_tios.cc, KNCCS);
+ 			return 0;
+ 		}
+ 		case TCSETS:
+ 		case TCSETSW:
+ 		case TCSETSF:
+-			uk_pr_warn_once("Serial file settings stubbed\n");
++		{
++			const struct termios *tc = (const struct termios *)arg1;
++
++			if (unlikely(!tc))
++				return -EFAULT;
++			/* Only the flags this console acts on matter
++			 * (ICRNL, ECHO, OPOST/ONLCR); the rest is kept so
++			 * TCGETS returns what was set.
++			 */
++			serial_tios.iflag = tc->c_iflag;
++			serial_tios.oflag = tc->c_oflag;
++			serial_tios.cflag = tc->c_cflag;
++			serial_tios.lflag = tc->c_lflag;
++			memcpy(serial_tios.cc, tc->c_cc, KNCCS);
+ 			return 0;
++		}
+ 		case TIOCGWINSZ:
+ 		{
+ 			struct winsize *winsz = (struct winsize *)arg1;

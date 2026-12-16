@@ -1,0 +1,276 @@
+From f5d69510c158603ad9463af25eaed3ae84031fc4 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Tue, 15 Dec 2026 22:09:26 +0530
+Subject: [PATCH 05/21] lib/posix-process: Implement process groups and
+ sessions
+
+kill(0, sig) and kill(-pgid, sig) were broadcast to every process, so a
+program that cleans up a child's process group with kill(-pgid, SIGKILL)
+killed itself and init.
+
+Track pgid and sid per process, inherited from the parent. Implement
+setpgid(), getpgid(), getpgrp(), setsid() and getsid() following POSIX,
+and deliver group signals only to members of the target group, returning
+ESRCH or EPERM as appropriate. Controlling terminals and orphaned-group
+SIGHUP are not implemented.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Arav <aravlead@gmail.com>
+---
+ lib/posix-process/deprecated.c    | 105 ++++++++++++++++++++++++++++++
+ lib/posix-process/process.c       |  10 +++
+ lib/posix-process/process.h       |   2 +
+ lib/posix-process/signal/signal.c |  59 ++++++++++++++---
+ 4 files changed, 167 insertions(+), 9 deletions(-)
+
+diff --git a/lib/posix-process/deprecated.c b/lib/posix-process/deprecated.c
+index 7b4bd482..f8ebd572 100644
+--- a/lib/posix-process/deprecated.c
++++ b/lib/posix-process/deprecated.c
+@@ -42,6 +42,9 @@
+ #include <uk/print.h>
+ #include <uk/syscall.h>
+ #include <uk/arch/limits.h>
++#if CONFIG_LIBPOSIX_PROCESS_MULTITHREADING
++#include "process.h"
++#endif /* CONFIG_LIBPOSIX_PROCESS_MULTITHREADING */
+ 
+ #define UNIKRAFT_SID      0
+ #define UNIKRAFT_PGID     0
+@@ -166,6 +169,107 @@ int pclose(FILE *stream __unused)
+ 	return -1;
+ }
+ 
++#if CONFIG_LIBPOSIX_PROCESS_MULTITHREADING
++static struct posix_process *pgrp_lookup(pid_t pid)
++{
++	return pid ? pid2pprocess(pid) : uk_pprocess_current();
++}
++
++static bool pgrp_is_leader_of_other_group(pid_t pid)
++{
++	struct posix_process *p;
++
++	uk_pprocess_foreach(p) {
++		if (p->pgid == pid && p->pid != pid)
++			return true;
++	}
++	return false;
++}
++
++UK_SYSCALL_R_DEFINE(pid_t, setsid)
++{
++	struct posix_process *self = uk_pprocess_current();
++
++	UK_ASSERT(self);
++
++	/* EPERM if we already lead a process group (or some other process
++	 * uses our PID as its process group ID)
++	 */
++	if (self->pgid == self->pid || pgrp_is_leader_of_other_group(self->pid))
++		return (pid_t) -EPERM;
++
++	self->sid = self->pid;
++	self->pgid = self->pid;
++	return self->sid;
++}
++
++UK_SYSCALL_R_DEFINE(pid_t, getsid, pid_t, pid)
++{
++	struct posix_process *p = pgrp_lookup(pid);
++
++	if (!p)
++		return (pid_t) -ESRCH;
++	return p->sid;
++}
++
++UK_SYSCALL_R_DEFINE(int, setpgid, pid_t, pid, pid_t, pgid)
++{
++	struct posix_process *self = uk_pprocess_current();
++	struct posix_process *target;
++	struct posix_process *p;
++	bool found = false;
++
++	UK_ASSERT(self);
++
++	if (pgid < 0)
++		return -EINVAL;
++
++	/* Target must be the caller or one of its children */
++	target = pgrp_lookup(pid);
++	if (!target || (target != self && target->parent != self))
++		return -ESRCH;
++
++	/* A session leader cannot change its process group */
++	if (target->sid == target->pid)
++		return -EPERM;
++
++	/* Target must be in the same session as the caller */
++	if (target->sid != self->sid)
++		return -EPERM;
++
++	if (!pgid)
++		pgid = target->pid;
++
++	/* Joining an existing group: it must exist in the same session */
++	if (pgid != target->pid) {
++		uk_pprocess_foreach(p) {
++			if (p->pgid == pgid && p->sid == self->sid) {
++				found = true;
++				break;
++			}
++		}
++		if (!found)
++			return -EPERM;
++	}
++
++	target->pgid = pgid;
++	return 0;
++}
++
++UK_SYSCALL_R_DEFINE(pid_t, getpgid, pid_t, pid)
++{
++	struct posix_process *p = pgrp_lookup(pid);
++
++	if (!p)
++		return (pid_t) -ESRCH;
++	return p->pgid;
++}
++
++UK_SYSCALL_R_DEFINE(pid_t, getpgrp)
++{
++	return uk_pprocess_current()->pgid;
++}
++#else /* !CONFIG_LIBPOSIX_PROCESS_MULTITHREADING */
+ UK_SYSCALL_R_DEFINE(pid_t, setsid)
+ {
+ 	/* We have a single "session" with a single "process" */
+@@ -207,6 +311,7 @@ UK_SYSCALL_R_DEFINE(pid_t, getpgrp)
+ {
+ 	return UNIKRAFT_PGID;
+ }
++#endif /* !CONFIG_LIBPOSIX_PROCESS_MULTITHREADING */
+ 
+ #if UK_LIBC_SYSCALLS
+ int setpgrp(void)
+diff --git a/lib/posix-process/process.c b/lib/posix-process/process.c
+index 2fdd73d8..aee78538 100644
+--- a/lib/posix-process/process.c
++++ b/lib/posix-process/process.c
+@@ -326,6 +326,16 @@ struct posix_process *pprocess_create(struct uk_alloc *a,
+ 	}
+ 
+ 	pprocess->parent = parent_pprocess;
++	/* Children inherit the process group and session of their parent.
++	 * A process without parent leads its own group and session.
++	 */
++	if (parent_pprocess) {
++		pprocess->pgid = parent_pprocess->pgid;
++		pprocess->sid = parent_pprocess->sid;
++	} else {
++		pprocess->pgid = pprocess->pid;
++		pprocess->sid = pprocess->pid;
++	}
+ 	if (parent_pprocess) {
+ 		uk_list_add_tail(&pprocess->child_list_entry,
+ 				 &parent_pprocess->children);
+diff --git a/lib/posix-process/process.h b/lib/posix-process/process.h
+index 9f8461ef..fb09835f 100644
+--- a/lib/posix-process/process.h
++++ b/lib/posix-process/process.h
+@@ -59,6 +59,8 @@ enum posix_process_state {
+ 
+ struct posix_process {
+ 	pid_t pid;
++	pid_t pgid; /* process group ID */
++	pid_t sid;  /* session ID */
+ 	struct posix_process *parent;
+ 	struct uk_list_head children; /* child processes */
+ 	struct uk_list_head child_list_entry;
+diff --git a/lib/posix-process/signal/signal.c b/lib/posix-process/signal/signal.c
+index 5e95f883..87ae05e5 100644
+--- a/lib/posix-process/signal/signal.c
++++ b/lib/posix-process/signal/signal.c
+@@ -203,10 +203,53 @@ int pprocess_signal_send(struct posix_process *proc, int signum,
+ 	return 0;
+ }
+ 
++static void pprocess_signal_wake_paused(struct posix_process *pproc)
++{
++	struct posix_thread *thread, *threadn;
++
++	uk_pprocess_foreach_pthread(pproc, thread, threadn) {
++		if (thread->state == POSIX_THREAD_BLOCKED_SIGNAL)
++			uk_semaphore_up(&thread->signal->deliver_semaphore);
++	}
++}
++
++/* Send signal to every process of process group pgid */
++static int pprocess_signal_pgrp_do(pid_t pgid, int signum, siginfo_t *siginfo)
++{
++	struct posix_process *pproc;
++	bool found = false;
++	bool permitted = false;
++	int rc;
++
++	uk_pprocess_foreach(pproc) {
++		if (pproc->pgid != pgid)
++			continue;
++		found = true;
++
++		if (!signal_check_perm(pproc))
++			continue;
++		permitted = true;
++
++		/* signum == 0: only check for existence & permissions */
++		if (!signum || pprocess_signal_should_drop(pproc, signum))
++			continue;
++
++		rc = pprocess_signal_send(pproc, signum, siginfo);
++		if (unlikely(rc))
++			return rc;
++		pprocess_signal_wake_paused(pproc);
++	}
++
++	if (!found)
++		return -ESRCH;
++	if (!permitted)
++		return -EPERM;
++	return 0;
++}
++
+ int pprocess_signal_process_do(pid_t pid, int signum, siginfo_t *siginfo)
+ {
+ 	struct posix_process *pproc = NULL;
+-	struct posix_thread *thread, *threadn;
+ 	int rc;
+ 
+ 	if (unlikely(signum != 0 && !IS_VALID(signum)))
+@@ -222,10 +265,11 @@ int pprocess_signal_process_do(pid_t pid, int signum, siginfo_t *siginfo)
+ 	 * pid < -1 -> Send the signal to every process in the process group
+ 	 *             with ID equal to -pid.
+ 	 */
+-	if (!pid || pid < -1) {
+-		uk_pr_warn("pgroups not supported, delivering to every process\n");
+-		pid = -1;
+-	}
++	if (!pid)
++		return pprocess_signal_pgrp_do(uk_pprocess_current()->pgid,
++					       signum, siginfo);
++	if (pid < -1)
++		return pprocess_signal_pgrp_do(-pid, signum, siginfo);
+ 
+ 	/* pid == -1 -> Send the signal to every process for which the
+ 	 *              calling process has permissions to signal.
+@@ -266,10 +310,7 @@ int pprocess_signal_process_do(pid_t pid, int signum, siginfo_t *siginfo)
+ 		return rc;
+ 
+ 	/* Wake up any threads that may be paused */
+-	uk_pprocess_foreach_pthread(pproc, thread, threadn) {
+-		if (thread->state == POSIX_THREAD_BLOCKED_SIGNAL)
+-			uk_semaphore_up(&thread->signal->deliver_semaphore);
+-	}
++	pprocess_signal_wake_paused(pproc);
+ 
+ 	return 0;
+ }

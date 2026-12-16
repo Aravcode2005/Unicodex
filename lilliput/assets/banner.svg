@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="460" viewBox="0 0 1200 460" role="img" aria-label="Lilliput: two giant AI agents on a 1 MB kernel, inside a browser tab">
+  <defs>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.6" fill="#dadce0"/>
+    </pattern>
+    <filter id="sh" x="-10%" y="-30%" width="120%" height="180%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#3c4043" flood-opacity=".18"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#3c4043" flood-opacity=".12"/>
+    </filter>
+    <style>
+      .gs { font-family: "Google Sans", "Product Sans", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .bob1 { animation: bob 5s ease-in-out infinite; }
+      .bob2 { animation: bob 5s ease-in-out -2.5s infinite; }
+      @keyframes bob { 50% { transform: translateY(-6px); } }
+      .pulse { animation: pulse 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+      @keyframes pulse { 50% { transform: scale(1.08); } }
+      .cur { animation: blink 1.1s steps(1) infinite; } @keyframes blink { 50% { opacity: 0 } }
+    </style>
+  </defs>
+
+  <rect width="1200" height="460" rx="24" fill="#ffffff"/>
+  <rect width="1200" height="460" rx="24" fill="url(#dots)" opacity=".7"/>
+
+  <!-- wordmark -->
+  <text x="300" y="150" text-anchor="middle" class="gs" font-size="92" font-weight="700" letter-spacing="-2">
+    <tspan fill="#4285F4">L</tspan><tspan fill="#EA4335">i</tspan><tspan fill="#FBBC05">l</tspan><tspan fill="#4285F4">l</tspan><tspan fill="#34A853">i</tspan><tspan fill="#EA4335">p</tspan><tspan fill="#FBBC05">u</tspan><tspan fill="#4285F4">t</tspan>
+  </text>
+  <text x="300" y="200" text-anchor="middle" class="gs" font-size="25" fill="#3c4043">Two giant AI agents.</text>
+  <text x="300" y="234" text-anchor="middle" class="gs" font-size="25" fill="#3c4043">One tiny kernel.</text>
+  <text x="300" y="268" text-anchor="middle" class="gs" font-size="25" fill="#3c4043" font-weight="700">Inside a browser tab.</text>
+  <g transform="translate(300 330)">
+    <rect x="-200" y="-22" width="400" height="44" rx="22" fill="#f1f3f4"/>
+    <text x="0" y="7" text-anchor="middle" class="mono" font-size="17" fill="#202124">$ make &amp;&amp; make test<tspan dx="14" fill="#34A853">✓ 10/10</tspan></text>
+  </g>
+
+  <!-- browser tab frame -->
+  <g filter="url(#sh)">
+    <rect x="610" y="50" width="540" height="360" rx="16" fill="#ffffff" stroke="#dadce0"/>
+  </g>
+  <path d="M610 66 a16 16 0 0 1 16 -16 h508 a16 16 0 0 1 16 16 v34 h-540 z" fill="#f1f3f4"/>
+  <circle cx="636" cy="75" r="6" fill="#EA4335"/><circle cx="656" cy="75" r="6" fill="#FBBC05"/><circle cx="676" cy="75" r="6" fill="#34A853"/>
+  <rect x="700" y="62" width="430" height="26" rx="13" fill="#ffffff"/>
+  <text x="716" y="80" class="mono" font-size="13" fill="#5f6368">localhost:8099/index.html?cmd=/claude%20--version</text>
+
+  <!-- the giants -->
+  <g class="bob1">
+    <rect x="660" y="128" width="210" height="178" rx="14" fill="#4285F4"/>
+    <text x="765" y="196" text-anchor="middle" class="gs" font-size="30" font-weight="700" fill="#ffffff">Claude Code</text>
+    <text x="765" y="232" text-anchor="middle" class="mono" font-size="18" fill="#e8f0fe">305 MB · Bun</text>
+    <text x="765" y="270" text-anchor="middle" class="mono" font-size="14" fill="#e8f0fe">official, unmodified</text>
+  </g>
+  <g class="bob2">
+    <rect x="890" y="128" width="210" height="178" rx="14" fill="#EA4335"/>
+    <text x="995" y="196" text-anchor="middle" class="gs" font-size="30" font-weight="700" fill="#ffffff">Codex</text>
+    <text x="995" y="232" text-anchor="middle" class="mono" font-size="18" fill="#fce8e6">292 MB · Rust</text>
+    <text x="995" y="270" text-anchor="middle" class="mono" font-size="14" fill="#fce8e6">official, unmodified</text>
+  </g>
+
+  <!-- the tiny kernel -->
+  <g class="pulse">
+    <rect x="836" y="322" width="88" height="34" rx="8" fill="#FBBC05"/>
+    <text x="880" y="345" text-anchor="middle" class="mono" font-size="15" font-weight="700" fill="#202124">1.1 MB</text>
+  </g>
+  <text x="880" y="384" text-anchor="middle" class="gs" font-size="15" fill="#5f6368">Unikraft kernel · QEMU → WebAssembly</text>
+  <rect x="660" y="394" width="440" height="4" rx="2" fill="#34A853"/>
+</svg>

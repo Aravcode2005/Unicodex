@@ -1,0 +1,55 @@
+From f2c32a1ec5b9d984615aaedf9b5590cf9a11b927 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Tue, 15 Dec 2026 22:09:26 +0530
+Subject: [PATCH 03/21] lib/uksched: Run self-termination terminators before
+ detaching
+
+uk_sched_thread_terminate() removed the current thread from its scheduler
+before running its thread terminators. A terminator that blocks, such as
+fdtab_thread_term() closing the last reference to a 9P file and waiting
+for the server's reply, then trips UK_ASSERT(t->sched) in
+uk_sched_thread_blocked().
+
+When a thread terminates itself, run the terminators while it is still
+attached, then detach it. Terminating another thread keeps the old order,
+since the terminators then run on the caller, which can block.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Arav <aravlead@gmail.com>
+---
+ lib/uksched/sched.c | 22 ++++++++++++++++++----
+ 1 file changed, 18 insertions(+), 4 deletions(-)
+
+diff --git a/lib/uksched/sched.c b/lib/uksched/sched.c
+index e8f1b752..4a5bce7d 100644
+--- a/lib/uksched/sched.c
++++ b/lib/uksched/sched.c
+@@ -306,10 +306,24 @@ void uk_sched_thread_terminate(struct uk_thread *thread)
+ 
+ 	if (uk_thread_in_waitq(thread))
+ 		uk_waitq_cancel(thread);
+-	/* remove from scheduling queue */
+-	uk_sched_thread_remove(thread);
+-	/* causes calling termination table */
+-	uk_thread_set_exited(thread);
++
++	if (thread == uk_thread_current()) {
++		/* Termination callbacks may block (e.g., closing the last
++		 * reference to a file on a remote filesystem waits for the
++		 * server's reply). A thread can only block while it is
++		 * attached to a scheduler, so call the termination table
++		 * before removing ourselves from the scheduling queue.
++		 */
++		uk_thread_set_exited(thread);
++		uk_sched_thread_remove(thread);
++	} else {
++		/* remove from scheduling queue */
++		uk_sched_thread_remove(thread);
++		/* causes calling termination table (on the caller's context,
++		 * which is attached to a scheduler and can thus block)
++		 */
++		uk_thread_set_exited(thread);
++	}
+ 
+ 	if (thread == uk_thread_current()) {
+ 		/* enqueue thread for garbage collecting */

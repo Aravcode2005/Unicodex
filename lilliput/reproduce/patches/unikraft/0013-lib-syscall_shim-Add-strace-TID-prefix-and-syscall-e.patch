@@ -1,0 +1,129 @@
+From 5ae9d39e379ee4d7e0146a9c05978a5921e2e0a7 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Wed, 16 Dec 2026 00:58:29 +0530
+Subject: [PATCH 13/21] lib/syscall_shim: Add strace TID prefix and
+ syscall-exit time-slice yield
+
+- LIBSYSCALL_SHIM_STRACE_PRINT_TID: prefix each strace line with the
+  calling thread's TID (like strace -f), to debug multithreaded apps.
+- LIBSYSCALL_SHIM_TIMESLICE_YIELD(_MS): with the cooperative scheduler,
+  an application thread that busy-waits on another thread (Bun's main
+  thread polls clock_gettime() while a pool worker finishes a 9P lookup)
+  starves the worker forever; Linux would preempt it. When a thread has
+  run longer than the slice (default 10 ms), yield on return from a
+  binary system call. Opt-in, default off.
+---
+ lib/syscall_shim/Config.uk           | 26 ++++++++++++++
+ lib/syscall_shim/uk_syscall_binary.c | 51 ++++++++++++++++++++++++++++
+ 2 files changed, 77 insertions(+)
+
+diff --git a/lib/syscall_shim/Config.uk b/lib/syscall_shim/Config.uk
+index 7dc9c82c..895bbb66 100644
+--- a/lib/syscall_shim/Config.uk
++++ b/lib/syscall_shim/Config.uk
+@@ -80,8 +80,34 @@ if LIBSYSCALL_SHIM
+ 			config LIBSYSCALL_SHIM_STRACE_PRINT_TYPE
+ 			bool "Print type name"
+ 			default y
++
++			config LIBSYSCALL_SHIM_STRACE_PRINT_TID
++			bool "Prefix each line with the calling thread's TID"
++			depends on LIBPOSIX_PROCESS
++			default n
++			help
++			  Like `strace -f`: needed to tell apart the system
++			  calls of multithreaded applications.
+ 		endif
+ 
++		config LIBSYSCALL_SHIM_TIMESLICE_YIELD
++			bool "Yield on syscall exit after a time slice"
++			depends on LIBSYSCALL_SHIM_HANDLER && LIBUKSCHED
++			default n
++			help
++			  With a cooperative scheduler, an application thread
++			  that busy-waits for another thread (e.g., polling
++			  clock_gettime() until a worker finishes) starves that
++			  worker forever, while Linux would preempt it. With this
++			  option, a thread that has been running for longer than
++			  the time slice yields the CPU when it returns from a
++			  binary system call.
++
++		config LIBSYSCALL_SHIM_TIMESLICE_YIELD_MS
++			int "Time slice (ms)"
++			depends on LIBSYSCALL_SHIM_TIMESLICE_YIELD
++			default 10
++
+ 		config LIBSYSCALL_SHIM_DEBUG
+ 			bool "Enable all debug messages"
+ 			select LIBSYSCALL_SHIM_DEBUG_SYSCALLS
+diff --git a/lib/syscall_shim/uk_syscall_binary.c b/lib/syscall_shim/uk_syscall_binary.c
+index f084dd39..76907a1e 100644
+--- a/lib/syscall_shim/uk_syscall_binary.c
++++ b/lib/syscall_shim/uk_syscall_binary.c
+@@ -45,6 +45,14 @@
+ #if CONFIG_LIBSYSCALL_SHIM_STRACE
+ #include <uk/print.h>
+ #endif /* CONFIG_LIBSYSCALL_SHIM_STRACE */
++#if CONFIG_LIBSYSCALL_SHIM_TIMESLICE_YIELD
++#include <uk/sched.h>
++#include <uk/lcpu.h>
++#include <uk/plat/time.h>
++#endif /* CONFIG_LIBSYSCALL_SHIM_TIMESLICE_YIELD */
++#if CONFIG_LIBSYSCALL_SHIM_STRACE_PRINT_TID
++#include <uk/process.h>
++#endif /* CONFIG_LIBSYSCALL_SHIM_STRACE_PRINT_TID */
+ 
+ /**
+  * This is a convenience structure. The earlier architecture specific system
+@@ -175,8 +183,51 @@ static void binary_syscall_strace(struct uk_syscall_exit_ctx *exit_ctx)
+ 		     _UK_EXECENV_REGS_GET(execenv, __syscall_rarg3),
+ 		     _UK_EXECENV_REGS_GET(execenv, __syscall_rarg4),
+ 		     _UK_EXECENV_REGS_GET(execenv, __syscall_rarg5));
++#if CONFIG_LIBSYSCALL_SHIM_STRACE_PRINT_TID
++	uk_printk(UK_PRINT_RAW, "[%d] %s", (int)uk_sys_gettid(), prsyscallbuf);
++#else /* !CONFIG_LIBSYSCALL_SHIM_STRACE_PRINT_TID */
+ 	uk_printk(UK_PRINT_RAW, "%s", prsyscallbuf);
++#endif /* !CONFIG_LIBSYSCALL_SHIM_STRACE_PRINT_TID */
+ }
+ 
+ uk_syscall_exittab_prio(binary_syscall_strace, UK_PRIO_LATEST);
+ #endif /* CONFIG_LIBSYSCALL_SHIM_STRACE */
++
++#if CONFIG_LIBSYSCALL_SHIM_TIMESLICE_YIELD
++/* NOTE: Assumes a single logical CPU (the cooperative scheduler's case). */
++static struct uk_thread *timeslice_owner;
++static __nsec timeslice_start;
++
++static void binary_syscall_timeslice(struct uk_syscall_exit_ctx *exit_ctx)
++{
++	struct uk_thread *t;
++	__nsec now;
++
++	UK_ASSERT(exit_ctx);
++
++	if (!(exit_ctx->flags & UK_SYSCALL_EXIT_CTX_BINARY_SYSCALL))
++		return;
++	if (unlikely(uk_lcpu_irqs_disabled()))
++		return;
++
++	t = uk_thread_current();
++	now = ukplat_monotonic_clock();
++	if (t != timeslice_owner) {
++		/* Another thread ran in between: start a new slice */
++		timeslice_owner = t;
++		timeslice_start = now;
++		return;
++	}
++	if (now - timeslice_start <
++	    (__nsec)CONFIG_LIBSYSCALL_SHIM_TIMESLICE_YIELD_MS * 1000000UL)
++		return;
++
++	uk_sched_yield();
++
++	/* We are back: grant a fresh slice */
++	timeslice_owner = t;
++	timeslice_start = ukplat_monotonic_clock();
++}
++
++uk_syscall_exittab_prio(binary_syscall_timeslice, UK_PRIO_LATEST);
++#endif /* CONFIG_LIBSYSCALL_SHIM_TIMESLICE_YIELD */

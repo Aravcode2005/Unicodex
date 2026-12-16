@@ -1,0 +1,30 @@
+From 7ce8f822520cb3499256a9f7b32efd6a34d90a82 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Tue, 15 Dec 2026 22:09:33 +0530
+Subject: [PATCH 1/7] elf_ctx: Allow empty argv and envp strings
+
+infoblk_push() asserted a non-zero length for every string copied to the
+new stack. Empty strings are valid argv and envp entries on Linux, and
+the copy already handles length zero by writing a single NUL.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Arav <aravlead@gmail.com>
+---
+ elf_ctx.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/elf_ctx.c b/elf_ctx.c
+index 781f891..22824d4 100644
+--- a/elf_ctx.c
++++ b/elf_ctx.c
+@@ -204,7 +204,9 @@ static void infoblk_push(struct ukarch_ctx *ctx, void *buf, __sz len)
+ 	UK_ASSERT(ctx);
+ 	UK_ASSERT(ctx->sp);
+ 	UK_ASSERT(buf);
+-	UK_ASSERT(len);
++	/* len may be 0: empty argv/envp strings are valid (e.g., sh -c "")
++	 * and are pushed as a lone NUL terminator.
++	 */
+ 
+ 	ctx->sp -= len + 1;
+ 	memcpy((void *)ctx->sp, buf, len);

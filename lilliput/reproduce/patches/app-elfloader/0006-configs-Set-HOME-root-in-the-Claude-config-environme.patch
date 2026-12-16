@@ -1,0 +1,34 @@
+From 71db2aa69a3590f88c6a15c57683c19f206c64ac Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Wed, 16 Dec 2026 00:27:48 +0530
+Subject: [PATCH 6/7] configs: Set HOME=/root in the Claude config environment
+
+---
+ configs/qemu-x86_64-9pfs-claude.config | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/configs/qemu-x86_64-9pfs-claude.config b/configs/qemu-x86_64-9pfs-claude.config
+index f4f50da..9d2ae8f 100644
+--- a/configs/qemu-x86_64-9pfs-claude.config
++++ b/configs/qemu-x86_64-9pfs-claude.config
+@@ -1,8 +1,8 @@
+ #
+ # Automatically generated file; DO NOT EDIT.
+-# Unikraft/0.21.0~ee69f6f0-custom Configuration
++# Unikraft/0.21.0~618c2c06-custom Configuration
+ #
+-CONFIG_UK_FULLVERSION="0.21.0~ee69f6f0-custom"
++CONFIG_UK_FULLVERSION="0.21.0~618c2c06-custom"
+ CONFIG_UK_CODENAME="Ijiraq"
+ CONFIG_UK_ARCH="x86_64"
+ CONFIG_HOST_ARCH="x86_64"
+@@ -201,7 +201,8 @@ CONFIG_LIBPOSIX_ENVIRON=y
+ #
+ CONFIG_LIBPOSIX_ENVIRON_ENVP0="PATH=/bin"
+ CONFIG_LIBPOSIX_ENVIRON_ENVP0_NOTEMPTY=y
+-CONFIG_LIBPOSIX_ENVIRON_ENVP1=""
++CONFIG_LIBPOSIX_ENVIRON_ENVP1="HOME=/root"
++CONFIG_LIBPOSIX_ENVIRON_ENVP1_NOTEMPTY=y
+ CONFIG_LIBPOSIX_ENVIRON_ENVP2=""
+ CONFIG_LIBPOSIX_ENVIRON_ENVP3=""
+ CONFIG_LIBPOSIX_ENVIRON_ENVP4=""

@@ -1,0 +1,78 @@
+From 4596ab272fc1c662054c69ba5778ed646f3a0261 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Tue, 15 Dec 2026 22:09:26 +0530
+Subject: [PATCH 06/21] lib/9pfs: Fix fid leaks in create and lookup
+
+uk_9pfs_create() for 9P2000.L cloned the parent fid with a walk, issued
+TLCREATE and never released the fid, leaking one fid per created file.
+Release it after lcreate, check the walk result for errors in both create
+paths, enforce NAME_MAX, and remove the request before the EIO check in
+lookup so that error path no longer leaks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Arav <aravlead@gmail.com>
+---
+ lib/9pfs/9pfs_vnops.c | 31 ++++++++++++++++++++++++-------
+ 1 file changed, 24 insertions(+), 7 deletions(-)
+
+diff --git a/lib/9pfs/9pfs_vnops.c b/lib/9pfs/9pfs_vnops.c
+index dbde763b..53320dd6 100644
+--- a/lib/9pfs/9pfs_vnops.c
++++ b/lib/9pfs/9pfs_vnops.c
+@@ -274,14 +274,14 @@ static int uk_9pfs_lookup(struct vnode *dvp, const char *name,
+ 			rc = PTR2ERR(stat_req);
+ 			goto out_fid;
+ 		}
++		uk_9pdev_req_remove(dev, stat_req);
++
+ 		if (!(stat.valid & UK_9P_GETATTR_MODE)
+ 		    || !(stat.valid & UK_9P_GETATTR_SIZE)) {
+ 			rc = -EIO;
+-			goto out;
++			goto out_fid;
+ 		}
+ 
+-		uk_9pdev_req_remove(dev, stat_req);
+-
+ 		if (vfscore_vget(dvp->v_mount, stat.qid.path, &vp)) {
+ 			/* Already in cache. */
+ 			rc = 0;
+@@ -377,6 +377,8 @@ static int uk_9pfs_create_generic(struct vnode *dvp, const char *name,
+ 
+ 	/* Clone parent fid. */
+ 	fid = uk_9p_walk(dev, UK_9PFS_VFID(dvp), NULL);
++	if (PTRISERR(fid))
++		return -PTR2ERR(fid);
+ 
+ 	rc = uk_9p_create(dev, fid, name, uk_9pfs_perm_from_posix_mode(mode),
+ 			UK_9P_OTRUNC | UK_9P_OWRITE, NULL);
+@@ -393,10 +395,25 @@ static int uk_9pfs_create(struct vnode *dvp, const char *name, mode_t mode)
+ 		return EINVAL;
+ 
+ 	if (md->proto == UK_9P_PROTO_2000L) {
+-		struct uk_9pfid *fid =
+-		    uk_9p_walk(md->dev, UK_9PFS_VFID(dvp), NULL);
+-		return -uk_9p_lcreate(md->dev, fid, name,
+-				UK_9P_DOTL_WRONLY | UK_9P_DOTL_APPEND, mode, 0);
++		struct uk_9pfid *fid;
++		int rc;
++
++		if (strlen(name) > NAME_MAX)
++			return ENAMETOOLONG;
++
++		/* Clone parent fid. On success, TLCREATE turns it into an open
++		 * fid for the new file, which we do not need: the file is
++		 * opened separately via lookup + open. Release it again.
++		 */
++		fid = uk_9p_walk(md->dev, UK_9PFS_VFID(dvp), NULL);
++		if (PTRISERR(fid))
++			return -PTR2ERR(fid);
++
++		rc = uk_9p_lcreate(md->dev, fid, name,
++				   UK_9P_DOTL_WRONLY | UK_9P_DOTL_APPEND,
++				   mode, 0);
++		uk_9pfid_put(fid);
++		return -rc;
+ 
+ 	} else if (md->proto == UK_9P_PROTO_2000U) {
+ 		return uk_9pfs_create_generic(dvp, name, mode);

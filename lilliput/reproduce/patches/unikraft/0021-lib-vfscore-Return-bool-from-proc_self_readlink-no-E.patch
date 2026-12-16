@@ -1,0 +1,96 @@
+From c23256268938e87e986972d0988b0569dc3417cb Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Wed, 16 Dec 2026 03:46:57 +0530
+Subject: [PATCH 21/21] lib/vfscore: Return bool from proc_self_readlink (no
+ ENOSYS sentinel)
+
+---
+ lib/vfscore/main.c | 36 ++++++++++++++++++++----------------
+ 1 file changed, 20 insertions(+), 16 deletions(-)
+
+diff --git a/lib/vfscore/main.c b/lib/vfscore/main.c
+index bef099d7..4d0447aa 100644
+--- a/lib/vfscore/main.c
++++ b/lib/vfscore/main.c
+@@ -2021,10 +2021,11 @@ static void path_normalize_slashes(char *p)
+  * Minimal emulation of the /proc/self magic links that runtimes use
+  * without a procfs: /proc/self/fd/<n> (e.g., realpath() implemented as
+  * open(O_PATH) + readlink(), as done by Bun) and /proc/self/exe.
+- * Returns -ENOSYS if @pathname is not such a link.
++ * Returns false if @pathname is not such a link; otherwise true, with the
++ * link length or a negative errno in @size.
+  */
+-static ssize_t proc_self_readlink(const char *pathname, char *buf,
+-				  size_t bufsize)
++static bool proc_self_readlink(const char *pathname, char *buf,
++			       size_t bufsize, ssize_t *size)
+ {
+ 	static const char *const prefixes[] = {
+ 		"/proc/self/fd/", "/proc/thread-self/fd/"
+@@ -2037,16 +2038,19 @@ static ssize_t proc_self_readlink(const char *pathname, char *buf,
+ 	size_t i;
+ 
+ 	if (strncmp(pathname, "/proc/", 6))
+-		return -ENOSYS;
++		return false;
+ 
+ 	if (!strcmp(pathname, "/proc/self/exe")) {
+ #if CONFIG_LIBPOSIX_PROCESS
+ 		const char *exe = uk_posix_process_exe_path();
+ 
+-		if (exe && exe[0] == '/')
+-			return readlink_copy(exe, buf, bufsize);
++		if (exe && exe[0] == '/') {
++			*size = readlink_copy(exe, buf, bufsize);
++			return true;
++		}
+ #endif /* CONFIG_LIBPOSIX_PROCESS */
+-		return -ENOENT;
++		*size = -ENOENT;
++		return true;
+ 	}
+ 
+ 	for (i = 0; i < ARRAY_SIZE(prefixes); i++) {
+@@ -2056,21 +2060,23 @@ static ssize_t proc_self_readlink(const char *pathname, char *buf,
+ 		}
+ 	}
+ 	if (!num)
+-		return -ENOSYS;
++		return false;
+ 
++	*size = -ENOENT;
+ 	fd = strtol(num, &end, 10);
+ 	if (end == num || *end != '\0' || fd < 0 || fd > INT_MAX)
+-		return -ENOENT;
++		return true;
+ 
+ 	fp = vfscore_get_file((int)fd);
+ 	if (!fp)
+-		return -ENOENT; /* not open, or not a VFS file */
++		return true; /* not open, or not a VFS file */
+ 	strlcpy(p, fp->f_dentry->d_mount->m_path, PATH_MAX);
+ 	strlcat(p, "/", PATH_MAX);
+ 	strlcat(p, fp->f_dentry->d_path, PATH_MAX);
+ 	fdrop(fp);
+ 	path_normalize_slashes(p);
+-	return readlink_copy(p, buf, bufsize);
++	*size = readlink_copy(p, buf, bufsize);
++	return true;
+ }
+ 
+ UK_SYSCALL_R_DEFINE(ssize_t, readlinkat, int, dirfd, const char *, pathname,
+@@ -2089,11 +2095,9 @@ UK_SYSCALL_R_DEFINE(ssize_t, readlinkat, int, dirfd, const char *, pathname,
+ 	if (pathname == NULL)
+ 		goto out_err;
+ 
+-	if (pathname[0] == '/') {
+-		size = proc_self_readlink(pathname, buf, bufsize);
+-		if (size != -ENOSYS)
+-			return size;
+-	}
++	if (pathname[0] == '/' &&
++	    proc_self_readlink(pathname, buf, bufsize, &size))
++		return size;
+ 	error = taskat_conv(t, dirfd, pathname, path);
+ 	if (error)
+ 		goto out_err;

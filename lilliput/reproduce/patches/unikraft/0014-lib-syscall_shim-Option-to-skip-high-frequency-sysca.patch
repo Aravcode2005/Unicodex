@@ -1,0 +1,80 @@
+From 77985f2a9867a749cd4b992240ab119aa25798e5 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Wed, 16 Dec 2026 01:16:00 +0530
+Subject: [PATCH 14/21] lib/syscall_shim: Option to skip high-frequency
+ syscalls in strace
+
+LIBSYSCALL_SHIM_STRACE_SKIP_NOISY drops clock_gettime, gettimeofday,
+futex, epoll_pwait(2), sched_yield, madvise and rt_sigprocmask from the
+strace output. Busy runtimes (Bun/JavaScriptCore) issue thousands of
+these per second; printing them over the console slows the guest down
+so much that the traced program never reaches the point of interest.
+---
+ lib/syscall_shim/Config.uk           | 10 +++++++++
+ lib/syscall_shim/uk_syscall_binary.c | 32 ++++++++++++++++++++++++++++
+ 2 files changed, 42 insertions(+)
+
+diff --git a/lib/syscall_shim/Config.uk b/lib/syscall_shim/Config.uk
+index 895bbb66..14a06294 100644
+--- a/lib/syscall_shim/Config.uk
++++ b/lib/syscall_shim/Config.uk
+@@ -81,6 +81,16 @@ if LIBSYSCALL_SHIM
+ 			bool "Print type name"
+ 			default y
+ 
++			config LIBSYSCALL_SHIM_STRACE_SKIP_NOISY
++			bool "Skip high-frequency system calls"
++			default n
++			help
++			  Do not print clock_gettime, gettimeofday, futex,
++			  epoll_pwait(2), sched_yield, madvise and
++			  rt_sigprocmask. Busy runtimes issue these by the
++			  thousands, and printing them changes timing enough to
++			  hide the bug being traced.
++
+ 			config LIBSYSCALL_SHIM_STRACE_PRINT_TID
+ 			bool "Prefix each line with the calling thread's TID"
+ 			depends on LIBPOSIX_PROCESS
+diff --git a/lib/syscall_shim/uk_syscall_binary.c b/lib/syscall_shim/uk_syscall_binary.c
+index 76907a1e..220c7e79 100644
+--- a/lib/syscall_shim/uk_syscall_binary.c
++++ b/lib/syscall_shim/uk_syscall_binary.c
+@@ -169,6 +169,38 @@ static void binary_syscall_strace(struct uk_syscall_exit_ctx *exit_ctx)
+ 
+ 	execenv = exit_ctx->execenv;
+ 
++#if CONFIG_LIBSYSCALL_SHIM_STRACE_SKIP_NOISY
++	switch (_UK_EXECENV_REGS_GET(execenv, __syscall_rsyscall)) {
++#ifdef SYS_clock_gettime
++	case SYS_clock_gettime:
++#endif
++#ifdef SYS_gettimeofday
++	case SYS_gettimeofday:
++#endif
++#ifdef SYS_futex
++	case SYS_futex:
++#endif
++#ifdef SYS_epoll_pwait
++	case SYS_epoll_pwait:
++#endif
++#ifdef SYS_epoll_pwait2
++	case SYS_epoll_pwait2:
++#endif
++#ifdef SYS_sched_yield
++	case SYS_sched_yield:
++#endif
++#ifdef SYS_madvise
++	case SYS_madvise:
++#endif
++#ifdef SYS_rt_sigprocmask
++	case SYS_rt_sigprocmask:
++#endif
++		return;
++	default:
++		break;
++	}
++#endif /* CONFIG_LIBSYSCALL_SHIM_STRACE_SKIP_NOISY */
++
+ 	prsyscalllen = uk_snprsyscall(prsyscallbuf, ARRAY_SIZE(prsyscallbuf),
+ #if CONFIG_LIBSYSCALL_SHIM_STRACE_ANSI_COLOR
+ 		     UK_PRSYSCALL_FMTF_ANSICOLOR | UK_PRSYSCALL_FMTF_NEWLINE,

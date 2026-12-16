@@ -1,0 +1,14 @@
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -34,7 +34,10 @@
+ FROM build-base AS zlib-emscripten-dev
+ ARG ZLIB_VERSION
+ RUN mkdir -p /zlib
+-RUN curl -Ls https://zlib.net/zlib-$ZLIB_VERSION.tar.xz | tar xJC /zlib --strip-components=1
++RUN curl -fLsS https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/zlib-${ZLIB_VERSION}.tar.gz \
++    -o /tmp/zlib.tar.gz && \
++    gzip -t /tmp/zlib.tar.gz && \
++    tar xzf /tmp/zlib.tar.gz -C /zlib --strip-components=1
+ WORKDIR /zlib
+ RUN emconfigure ./configure --prefix=$TARGET --static
+ RUN make install

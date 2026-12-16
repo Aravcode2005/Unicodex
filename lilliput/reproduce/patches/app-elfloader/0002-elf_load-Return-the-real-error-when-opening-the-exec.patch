@@ -1,0 +1,51 @@
+From 135b8ebd7beef6f83b14471c367b0fa9ddd7274a Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Tue, 15 Dec 2026 22:09:33 +0530
+Subject: [PATCH 2/7] elf_load: Return the real error when opening the
+ executable fails
+
+The loader called libc open() from inside the execve syscall, where errno
+is not set, so a missing executable was reported as 'Unknown error 0' and
+EINVAL. PATH searches such as execvp() only move on after ENOENT.
+
+Use uk_syscall_r_open(), which returns -errno directly.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Arav <aravlead@gmail.com>
+---
+ elf_load.c | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/elf_load.c b/elf_load.c
+index f78e8e4..77d88bb 100644
+--- a/elf_load.c
++++ b/elf_load.c
+@@ -58,6 +58,7 @@
+ #include <uk/essentials.h>
+ #include <uk/arch/limits.h>
+ #include <uk/errptr.h>
++#include <uk/syscall.h>
+ #if CONFIG_LIBUKVMEM
+ #include <uk/vmem.h>
+ #include <uk/arch/limits.h>
+@@ -933,11 +934,17 @@ static struct elf_prog *do_elf_load_vfs(struct uk_alloc *a, const char *path,
+ 	Elf *elf;
+ 	int ret;
+ 
+-	fd = open(path, O_RDONLY);
++	/* We may run in syscall context (execve), where errno is not set by
++	 * libc wrappers. Use the raw syscall to get the error code directly,
++	 * so that, e.g., ENOENT is propagated to the caller of execve() (PATH
++	 * lookups such as execvp() depend on it).
++	 */
++	fd = (int)uk_syscall_r_open((long)path, (long)O_RDONLY, 0);
+ 	if (unlikely(fd < 0)) {
+ 		uk_pr_err("%s: Failed to execute %s: %s\n",
+-			  progname, path, strerror(errno));
+-		ret = -errno;
++			  progname, path, strerror(-fd));
++		ret = fd;
++		fd = -1;
+ 		goto err_out;
+ 	}
+ 

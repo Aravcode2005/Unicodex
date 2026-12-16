@@ -1,0 +1,38 @@
+From 809a33d91a2972fef583f704ea6396eff4e96a4c Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Wed, 16 Dec 2026 01:41:46 +0530
+Subject: [PATCH 18/21] lib/ukfile-console: Handle TCSETSW2 and TCSETSF2
+
+glibc 2.42+ implements tcsetattr() with the termios2 ioctls, so
+tcsetattr(TCSADRAIN/TCSAFLUSH) issues TCSETSW2/TCSETSF2. Only TCSETS2 was
+handled, and raw mode could not be entered (EINVAL). Output is written
+synchronously and input is not queued, so both behave like TCSETS2.
+---
+ lib/ukfile-console/console.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/lib/ukfile-console/console.c b/lib/ukfile-console/console.c
+index 93b6ddfe..ff57c392 100644
+--- a/lib/ukfile-console/console.c
++++ b/lib/ukfile-console/console.c
+@@ -500,6 +500,8 @@ static ssize_t serial_write_async(const struct uk_file *f,
+ }
+ #define UK_LINUX_TCGETS2 0x802c542aU
+ #define UK_LINUX_TCSETS2 0x402c542bU
++#define UK_LINUX_TCSETSW2 0x402c542cU /* tcsetattr(TCSADRAIN), glibc 2.42+ */
++#define UK_LINUX_TCSETSF2 0x402c542dU /* tcsetattr(TCSAFLUSH), glibc 2.42+ */
+ 
+ struct linux_termios2 {
+ 
+@@ -549,6 +551,11 @@ static int serial_ctl(const struct uk_file *f __maybe_unused,
+                     return 0;
+                 }
+                 
++		/* Output is written synchronously and input is not queued,
++		 * so draining/flushing variants are plain TCSETS2.
++		 */
++		case (int)UK_LINUX_TCSETSW2:
++		case (int)UK_LINUX_TCSETSF2:
+                 case(int)UK_LINUX_TCSETS2:
+                 {
+                     const struct linux_termios2 *tc =
