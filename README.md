@@ -276,7 +276,7 @@ Getting a real-world agent running here meant hunting down every place where Uni
 - [ ] Real terminal size (boot param / virtio-console resize)
 - [ ] Browser OAuth sign-in, no device code
 - [ ] **Run the whole thing in a browser tab** 🌐
-- [ ] Claude Code on the same kernel: `--version` and `--help` already run (kernel relinked high, loader runs fixed-address ELF); sign-in and agent turns next
+- [ ] Claude Code on the same kernel: `--version`, `--help`, `mcp list`, `doctor`, `auth status` and `-p` (up to its real `Not logged in` check) all give the right output after 11 fixes (sent upstream below); some runs still crash at shutdown on a leaked 9P fid; sign-in and agent turns next
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
@@ -326,10 +326,19 @@ Every fix that turned out to be a genuine Unikraft bug goes back upstream as its
 | 🔎 | [app-elfloader#108](https://github.com/unikraft/app-elfloader/pull/108) | `execve` of a missing binary returned `EINVAL` instead of `ENOENT`, breaking PATH searches | in review |
 | 🛠️ | [unikraft#2014](https://github.com/unikraft/unikraft/pull/2014) | GCC 15 / C23 build: typed VMA deny handlers | in review |
 | ⌨️ | [unikraft#2024](https://github.com/unikraft/unikraft/pull/2024) | Linux `TCGETS2` ioctl for the console | changes requested |
-| 🐞 | [unikraft#2022](https://github.com/unikraft/unikraft/issues/2022) | issue: `/proc/self/exe` is missing for ELF-loader binaries | open |
+| 📍 | [unikraft#2034](https://github.com/unikraft/unikraft/pull/2034) | configurable KVM x86 kernel image base, so fixed-address (non-PIE) binaries like Claude Code fit below it | in review |
+| 🖨️ | [unikraft#2035](https://github.com/unikraft/unikraft/pull/2035) | `virtio-console`: writes no longer fail when the TX ring is full (part b of [#1999](https://github.com/unikraft/unikraft/issues/1999)) | in review |
+| 📚 | [unikraft#2036](https://github.com/unikraft/unikraft/pull/2036) | option for an 8 MiB `execve` stack for applications only | in review |
+| 🔁 | [unikraft#2037](https://github.com/unikraft/unikraft/pull/2037) | `epoll_pwait` with a signal mask returned `ENOSYS`, making Bun's event loop spin | in review |
+| ⏰ | [unikraft#2039](https://github.com/unikraft/unikraft/pull/2039) | signals wake threads blocked in `futex`/`sigsuspend`/`pause`; this deadlocked the JavaScriptCore GC and froze every Claude Code command | in review |
+| 🌐 | [unikraft#2040](https://github.com/unikraft/unikraft/pull/2040) | `sendmmsg`/`recvmmsg`, which glibc's DNS resolver needs | in review |
+| 📥 | [unikraft#2041](https://github.com/unikraft/unikraft/pull/2041) | `preadv2`/`pwritev2` with offset −1 and `RWF_NOWAIT` (Bun's stdin reads) | in review |
+| 🔗 | [unikraft#2042](https://github.com/unikraft/unikraft/pull/2042) | `readlink` of `/proc/self/fd/N` and `/proc/self/exe` without a procfs (addresses issue #2022) | in review |
+| 🧩 | [app-elfloader#109](https://github.com/unikraft/app-elfloader/pull/109) | load fixed-address `ET_EXEC` binaries, with a kernel-overlap check | in review |
+| 🐞 | [unikraft#2022](https://github.com/unikraft/unikraft/issues/2022) | issue: `/proc/self/exe` is missing for ELF-loader binaries (fix proposed in #2042) | open |
 | 🐞 | [openai/codex#67859](https://github.com/openai/codex/issues/67859) | issue: vendor OpenSSL for musl in `codex-http-client` | open |
 
-Fixed locally, already covered upstream: `execve` stack allocation from threads and process groups ([#1976](https://github.com/unikraft/unikraft/pull/1976)), empty `argv` strings ([app-elfloader#106](https://github.com/unikraft/app-elfloader/pull/106)), `clock_nanosleep` ([#1973](https://github.com/unikraft/unikraft/pull/1973)), console `TCSETS` state ([#1978](https://github.com/unikraft/unikraft/pull/1978)).
+Fixed locally, already covered upstream: `execve` stack allocation from threads and process groups ([#1976](https://github.com/unikraft/unikraft/pull/1976)), empty `argv` strings and `AT_EXECFN` ([app-elfloader#106](https://github.com/unikraft/app-elfloader/pull/106)), `clock_nanosleep` ([#1973](https://github.com/unikraft/unikraft/pull/1973)), console `TCSETS` state ([#1978](https://github.com/unikraft/unikraft/pull/1978)).
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
