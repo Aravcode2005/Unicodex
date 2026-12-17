@@ -47,21 +47,76 @@
       .how { margin-top: 28px; color: var(--muted); font-size: 14px; }
       .how ol { padding-left: 20px; }
 
-      /* ---------- terminal view ---------- */
-      #runner { display: none; height: 100vh; flex-direction: column; background: #fff; }
-      .bar { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-      .bar .back { font-weight: 600; }
-      .agent { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-      .cmd { background: var(--soft); border-radius: 8px; padding: 3px 10px; font-size: 13px; }
-      .pill { margin-left: auto; border-radius: 999px; padding: 3px 12px; font-size: 13px; font-weight: 600; background: var(--soft); color: var(--muted); }
-      .pill.loading { background: #e8f0fe; color: var(--blue); }
-      .pill.booting { background: #fef7e0; color: #b06000; }
-      .pill.ok { background: #e6f4ea; color: var(--green); }
-      .pill.bad { background: #fce8e6; color: var(--red); }
-      .meter { height: 3px; background: var(--soft); }
-      .meter i { display: block; height: 100%; width: 0; background: var(--blue); transition: width .3s; }
-      .termwrap { flex: 1; padding: 14px; background: #1e1e1e; overflow: hidden; }
+      /* ---------- terminal view (playful) ---------- */
+      #runner { display: none; height: 100vh; flex-direction: column; position: relative; overflow: hidden;
+                background: #fff radial-gradient(#e8eaed 1px, transparent 1px) 0 0 / 22px 22px; }
+      .blob { position: absolute; width: 420px; height: 420px; border-radius: 50%; filter: blur(70px); opacity: .28;
+              z-index: 0; animation: drift 18s ease-in-out infinite alternate; pointer-events: none; }
+      .blob.b1 { background: var(--blue);   top: -120px; left: -100px; }
+      .blob.b2 { background: var(--red);    top: 30%;    right: -140px; animation-delay: -4s; }
+      .blob.b3 { background: var(--yellow); bottom: -160px; left: 20%; animation-delay: -8s; }
+      .blob.b4 { background: var(--green);  bottom: 10%;  left: -160px; animation-delay: -12s; }
+      @keyframes drift { to { transform: translate(60px, 40px) scale(1.15); } }
+
+      .bar { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 14px 22px; flex-wrap: wrap; }
+      .bar .back { font-weight: 600; padding: 6px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+                   color: var(--ink); transition: transform .15s, box-shadow .15s; }
+      .bar .back:hover { transform: translateX(-3px) rotate(-2deg); box-shadow: 0 4px 12px rgba(66,133,244,.25); }
+      .mini { font-weight: 800; font-size: 20px; letter-spacing: -.5px; margin-right: 4px; }
+      .mini span:nth-child(4n+1) { color: var(--blue); }  .mini span:nth-child(4n+2) { color: var(--red); }
+      .mini span:nth-child(4n+3) { color: var(--yellow); } .mini span:nth-child(4n+4) { color: var(--green); }
+      .mini span { display: inline-block; animation: hop 2.4s ease-in-out infinite; }
+      .mini span:nth-child(2){animation-delay:.1s}.mini span:nth-child(3){animation-delay:.2s}.mini span:nth-child(4){animation-delay:.3s}
+      .mini span:nth-child(5){animation-delay:.4s}.mini span:nth-child(6){animation-delay:.5s}.mini span:nth-child(7){animation-delay:.6s}
+      .mini span:nth-child(8){animation-delay:.7s}
+      @keyframes hop { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-5px); } }
+      .agent { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; background: #fff; border: 1px solid var(--line);
+               border-radius: 999px; padding: 5px 12px; }
+      .agent .dot { animation: pulse 1.6s ease-in-out infinite; }
+      @keyframes pulse { 50% { transform: scale(1.35); box-shadow: 0 0 0 5px rgba(0,0,0,.05); } }
+      .netbadge { display: none; background: #e6f4ea; color: #137333; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; }
+      .pill { margin-left: auto; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700;
+              background: var(--soft); color: var(--muted); display: inline-flex; gap: 6px; align-items: center; transition: background .3s; }
+      .pill .emo { display: inline-block; }
+      .pill.loading { background: #e8f0fe; color: var(--blue); }  .pill.loading .emo { animation: bounce .8s infinite; }
+      .pill.booting { background: #fef7e0; color: #b06000; }       .pill.booting .emo { animation: spin 1.4s linear infinite; }
+      .pill.ok { background: #e6f4ea; color: var(--green); }       .pill.ok .emo { animation: tada .8s 2; }
+      .pill.bad { background: #fce8e6; color: var(--red); animation: shake .5s 2; }
+      @keyframes bounce { 50% { transform: translateY(-4px); } }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes tada { 30% { transform: scale(1.4) rotate(-12deg); } 60% { transform: scale(1.4) rotate(12deg); } }
+      @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+      .stage { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; padding: 0 22px 22px; min-height: 0; }
+      .quip { text-align: center; color: var(--muted); font-size: 14px; height: 22px; margin: 2px 0 10px; transition: opacity .4s; }
+      .window { flex: 1; display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: #14162b;
+                box-shadow: 0 24px 60px -12px rgba(32,33,36,.45), 0 0 0 1px rgba(255,255,255,.06) inset;
+                min-height: 0; animation: popin .5s cubic-bezier(.2,1.4,.4,1); }
+      @keyframes popin { from { transform: translateY(24px) scale(.97); opacity: 0; } }
+      .titlebar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #1d2040; color: #aab0d6;
+                  font: 12px ui-monospace, "JetBrains Mono", Menlo, monospace; user-select: none; }
+      .lights { display: flex; gap: 7px; }
+      .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; transition: transform .2s; }
+      .lights i:nth-child(1){background:var(--red)} .lights i:nth-child(2){background:var(--yellow)}
+      .lights i:nth-child(3){background:var(--green)} .lights i:nth-child(4){background:var(--blue)}
+      .titlebar:hover .lights i { transform: scale(1.25) translateY(-1px); }
+      .titlebar:hover .lights i:nth-child(2) { transition-delay: .05s } .titlebar:hover .lights i:nth-child(3) { transition-delay: .1s }
+      .titlebar:hover .lights i:nth-child(4) { transition-delay: .15s }
+      .titlebar .ttl { flex: 1; text-align: center; }
+      .titlebar .cmd { background: #2a2e58; color: #e8eaff; border-radius: 6px; padding: 2px 8px; }
+      .meter { height: 4px; background: #1d2040; }
+      .meter i { display: block; height: 100%; width: 0; transition: width .3s;
+                 background: linear-gradient(90deg, var(--blue) 0 25%, var(--red) 25% 50%, var(--yellow) 50% 75%, var(--green) 75%) 0 0 / 80px 100%;
+                 animation: march 1s linear infinite; }
+      @keyframes march { to { background-position: 80px 0; } }
+      .termwrap { flex: 1; padding: 14px 16px; overflow: hidden; }
       #terminal { height: 100%; }
+      #terminal .xterm-viewport::-webkit-scrollbar { width: 10px; }
+      #terminal .xterm-viewport::-webkit-scrollbar-thumb { background: #2f3463; border-radius: 10px; }
+      .confetti { position: fixed; top: -12px; width: 9px; height: 14px; border-radius: 2px; z-index: 50; pointer-events: none;
+                  animation: fall linear forwards; }
+      @keyframes fall { to { transform: translateY(105vh) rotate(720deg); } }
+      @media (prefers-reduced-motion: reduce) { #runner *, .confetti { animation: none !important; } .confetti { display: none; } }
     </style>
   </head>
   <body>
@@ -118,14 +173,26 @@
 
     <!-- Runner: shown when the URL has ?cmd= -->
     <div id="runner">
+      <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i>
       <div class="bar">
         <a class="back" href="./index.html">← All agents</a>
+        <span class="mini" aria-label="Lilliput"><span>L</span><span>i</span><span>l</span><span>l</span><span>i</span><span>p</span><span>u</span><span>t</span></span>
         <span class="agent"><span class="dot" id="agentDot"></span><span id="agentName"></span></span>
-        <code class="cmd" id="cmdText"></code>
-        <span class="pill" id="pill">starting</span>
+        <span class="netbadge" id="netBadge">🌐 network on</span>
+        <span class="pill" id="pill"><span class="emo">✨</span><span id="pillText">starting</span></span>
       </div>
-      <div class="meter"><i id="meter"></i></div>
-      <div class="termwrap"><div id="terminal"></div></div>
+      <div class="stage">
+        <div class="quip" id="quip"></div>
+        <div class="window">
+          <div class="titlebar">
+            <span class="lights"><i></i><i></i><i></i><i></i></span>
+            <span class="ttl">🏝️ lilliput:~ $ <code class="cmd" id="cmdText"></code></span>
+            <span id="clock">0 s</span>
+          </div>
+          <div class="meter"><i id="meter"></i></div>
+          <div class="termwrap"><div id="terminal"></div></div>
+        </div>
+      </div>
     </div>
 
     <script src="./dist/stack.js"></script>
@@ -160,22 +227,55 @@
         document.getElementById('cmdText').textContent = cmd.replace(/^\//, '');
         document.title = cmd.replace(/^\//, '') + ' · Lilliput';
 
+        if (params.get('net') === 'browser') document.getElementById('netBadge').style.display = 'inline-flex';
+
         const TOTAL_MIB = 590;
-        const pill = document.getElementById('pill'), meter = document.getElementById('meter');
+        const pill = document.getElementById('pill'), pillText = document.getElementById('pillText');
+        const emo = pill.querySelector('.emo'), meter = document.getElementById('meter');
+        const quip = document.getElementById('quip'), clock = document.getElementById('clock');
+        const QUIPS = {
+          loading: ['📦 carrying 600 MiB of agent up the hill, one byte at a time…', '🧺 packing the kernel into a tiny suitcase…',
+                    '🐢 downloading at the speed of a very determined turtle…', '🏝️ shipping supplies to the island of Lilliput…'],
+          booting: ['🧠 x86 instructions, translated to WebAssembly, live…', '🔧 the unikernel is answering Linux syscalls by itself…',
+                    '🪄 no Linux was harmed in the making of this VM…', '🐜 one tiny kernel, one very big agent…',
+                    '☕ software emulation: perfect time for a sip of tea…', '🎈 QEMU inside Wasm inside Chrome inside your laptop…'],
+        };
+        let lastPhase = '', qi = 0, cheered = false;
+        const setQuip = (phase) => {
+          const list = QUIPS[phase]; if (!list) { quip.style.opacity = 0; return; }
+          quip.style.opacity = 0;
+          setTimeout(() => { quip.textContent = list[qi++ % list.length]; quip.style.opacity = 1; }, 300);
+        };
+        const confetti = () => {
+          const cols = ['#4285f4', '#ea4335', '#fbbc05', '#34a853'];
+          for (let i = 0; i < 90; i++) {
+            const c = document.createElement('i'); c.className = 'confetti';
+            c.style.left = Math.random() * 100 + 'vw'; c.style.background = cols[i % 4];
+            c.style.animationDuration = 1.8 + Math.random() * 1.6 + 's'; c.style.animationDelay = Math.random() * .4 + 's';
+            document.body.appendChild(c); setTimeout(() => c.remove(), 4200);
+          }
+        };
+        const show = (cls, e, text) => { pill.className = 'pill ' + cls; emo.textContent = e; pillText.textContent = text; };
+        let tick = 0;
         setInterval(() => {
           const a = window.__agent || {};
-          const t = a.t0 ? ((performance.now() - a.t0) / 1000).toFixed(0) + ' s' : '';
-          if (a.status === 'loading') {
-            pill.className = 'pill loading'; pill.textContent = `downloading ${a.loadedMiB} MiB · ${t}`;
+          const secs = a.t0 ? (((a.status === 'exited' ? a.seconds * 1000 : performance.now() - a.t0)) / 1000) : 0;
+          const t = secs.toFixed(0) + ' s';
+          clock.textContent = '⏱ ' + t;
+          const phase = String(a.status || '');
+          if (phase !== lastPhase || (++tick % 12 === 0 && (phase === 'loading' || phase === 'booting'))) { setQuip(phase); lastPhase = phase; }
+          if (phase === 'loading') {
+            show('loading', '📦', `downloading ${a.loadedMiB} / ~${TOTAL_MIB} MiB`);
             meter.style.width = Math.min(100, (a.loadedMiB / TOTAL_MIB) * 100) + '%';
-          } else if (a.status === 'booting') {
-            pill.className = 'pill booting'; pill.textContent = `running in the VM · ${t}`; meter.style.width = '100%';
-          } else if (a.status === 'exited') {
+          } else if (phase === 'booting') {
+            show('booting', '⚙️', `running in the VM · ${t}`); meter.style.width = '100%';
+          } else if (phase === 'exited') {
             const ok = a.exit === 83 || a.exit === 0;
-            pill.className = 'pill ' + (ok ? 'ok' : 'bad');
-            pill.textContent = (ok ? 'done' : 'exit ' + a.exit) + ` · ${a.seconds?.toFixed(1)} s`;
-          } else if (String(a.status).startsWith('load-error')) {
-            pill.className = 'pill bad'; pill.textContent = a.status;
+            show(ok ? 'ok' : 'bad', ok ? '🎉' : '😵', (ok ? 'done!' : 'exit ' + a.exit) + ` · ${a.seconds?.toFixed(1)} s`);
+            meter.style.animation = 'none';
+            if (ok && !cheered) { cheered = true; confetti(); }
+          } else if (phase.startsWith('load-error')) {
+            show('bad', '💥', phase);
           }
         }, 500);
 
@@ -184,10 +284,26 @@
         const { default: initEmscriptenModule } = await import('./out.js');
 
         const xterm = new Terminal({
-          cols: 120, rows: 40, scrollback: 5000, fontSize: 13,
-          theme: { background: '#1e1e1e' },
+          cols: 120, rows: 40, scrollback: 5000, fontSize: 14, lineHeight: 1.15,
+          fontFamily: '"JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace',
+          cursorBlink: true, cursorStyle: 'bar', allowTransparency: true,
+          theme: {
+            background: '#14162b', foreground: '#e8eaff', cursor: '#fbbc05', cursorAccent: '#14162b',
+            selectionBackground: 'rgba(66,133,244,.35)',
+            black: '#2a2e58', brightBlack: '#6b7099',
+            red: '#ff6b5e', brightRed: '#ff8a80',  green: '#3ddc84', brightGreen: '#69f0ae',
+            yellow: '#fbbc05', brightYellow: '#ffd54f', blue: '#6ea8ff', brightBlue: '#8ab4f8',
+            magenta: '#d98cff', brightMagenta: '#e1a8ff', cyan: '#4dd0e1', brightCyan: '#84ffff',
+            white: '#dfe3ff', brightWhite: '#ffffff',
+          },
         });
         xterm.open(document.getElementById('terminal'));
+        {
+          const C = ['\x1b[38;2;66;133;244m', '\x1b[38;2;234;67;53m', '\x1b[38;2;251;188;5m', '\x1b[38;2;52;168;83m'];
+          const word = 'L I L L I P U T'.split('').map((ch, i) => ch === ' ' ? ' ' : C[(i / 2) % 4] + ch).join('');
+          xterm.write('\r\n  \x1b[1m' + word + '\x1b[0m   \x1b[38;2;107;112;153mtiny kernel · big agents\x1b[0m\r\n');
+          xterm.write('  \x1b[38;2;107;112;153m' + '─'.repeat(52) + '\x1b[0m\r\n\r\n');
+        }
         window.xterm = xterm;
 
         const { master, slave } = openpty();
