@@ -9,18 +9,18 @@
 // No backend: every file is fetched as a static asset from this origin and
 // the whole VM runs inside this tab.
 var Module = typeof Module !== 'undefined' ? Module : {};
-
+// Surface QEMU's stderr and aborts in the browser console.
+Module['printErr'] = function (msg) { console.error('[QEMU STDERR]', msg); };
+Module['onAbort'] = function (reason) { console.error('[QEMU ABORT]', reason); };
 (function () {
   const params = new URLSearchParams(location.search);
   const cmd = (params.get('cmd') || '').trim();
   const mem = params.get('mem') || '1G';
-   const networkEnabled = params.get('net') === 'browser';
-
-if (networkEnabled) {
-    Module['websocket'] = {
-        url: 'http://localhost:9999/'
-    };
-}
+  // ?net=browser: virtio-net to the in-browser stack (web/net/README.md).
+  // QEMU's WebSocket to localhost:9999 never leaves the tab: Mock Service
+  // Worker intercepts it and hands it to c2w-net-proxy.
+  const networkEnabled = params.get('net') === 'browser';
+  if (networkEnabled) Module['websocket'] = { url: 'http://localhost:9999/' };
   if (!cmd) { window.__agent = { status: 'idle' }; return; }
 
   window.__agent = { cmd, mem, status: 'loading', loadedMiB: 0, exit: null, t0: performance.now() };
@@ -32,12 +32,11 @@ if (networkEnabled) {
     '-L', '/pack/',
     '-bios', '/pack/bios-256k.bin',
     '-nodefaults', '-display', 'none', '-monitor', 'none',
-    ...(networkEnabled ? [
-    '-netdev', 'socket,id=vmnic,connect=localhost:8888',
-    '-device', 'virtio-net-pci,netdev=vmnic'
-] : [
-    '-nic', 'none'
-]),
+    // romfile= : QEMU-wasm ships no efi-virtio.rom for the NIC
+    ...(networkEnabled
+      ? ['-netdev', 'socket,id=vmnic,connect=localhost:8888',
+         '-device', 'virtio-net-pci,netdev=vmnic,romfile=']
+      : ['-nic', 'none']),
     // kernel log and the app console share the terminal
     '-chardev', 'stdio,id=c0,mux=on,signal=off',
     '-serial', 'chardev:c0',
@@ -47,8 +46,14 @@ if (networkEnabled) {
     '-fsdev', 'local,id=fs0,path=/pack/rootfs,security_model=none',
     '-device', 'virtio-9p-pci,fsdev=fs0,mount_tag=fs1',
     '-kernel', '/pack/kernel.bin',
-    '-append', 'posix_tty.console=hvc0 -- ' + cmd,
+    // guest IP 192.168.127.10, gateway + DNS = the in-browser stack
+    '-append', 'posix_tty.console=hvc0 ' +
+      (networkEnabled ? 'netdev.ip=192.168.127.10/24:192.168.127.1:192.168.127.1 ' : '') +
+      '-- ' + cmd,
   ];
+  // ?pause=1: start QEMU stopped (-S), for attaching a debugger
+  if (params.get('pause') === '1') Module['arguments'].push('-S');
+  console.log('[QEMU ARGS]', Module['arguments']);
 
   Module['onExit'] = function (code) {
     window.__agent.exit = code;

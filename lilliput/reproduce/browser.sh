@@ -25,6 +25,12 @@ mv "$SITE/vendor/index.js" "$SITE/vendor/xterm-pty.js"
 cp "$QW"/pc-bios/*.bin "$SITE/pack/"
 cp "$OUT/kernel/kernel.bin" "$SITE/pack/kernel.bin"
 cp -a --link "$OUT/rootfs" "$SITE/pack/rootfs" 2>/dev/null || cp -a "$OUT/rootfs" "$SITE/pack/rootfs"
+# netprobe: TCP check for ?net=browser (tools/netprobe). Optional: needs a static libc.
+if cc -static -O2 -o "$SITE/pack/rootfs/netprobe" "$REPRO/../tools/netprobe/netprobe.c" 2>/dev/null; then
+	echo "    netprobe: built into pack/rootfs/netprobe"
+else
+	rm -f "$SITE/pack/rootfs/netprobe"; echo "    netprobe: skipped (no static C toolchain)"
+fi
 
 # manifest.json: what agents-loader.js fetches into the tab's filesystem
 ( cd "$SITE" && python3 - <<'PY'

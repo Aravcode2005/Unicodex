@@ -27,6 +27,17 @@ Here a <b>1.1 MB kernel</b> carries <b>two agents that weigh 600 MB together</b>
 
 <img src="../assets/divider.svg" width="100%" alt=""/>
 
+## 🎉 Milestone: TCP from inside the browser tab
+
+> [!NOTE]
+> **17 Dec 2026, afternoon.** The unikernel opened a **TCP connection from inside the tab**. With `?net=browser` the guest gets a virtio-net card and the IP `192.168.127.10`. A small probe ([`tools/netprobe`](tools/netprobe/)) calls `socket()` and `connect()`, and the handshake finishes on the in-browser network stack (c2w-net-proxy in a worker, behind Mock Service Worker). There's still no server, relay or tunnel. Write-up: [`docs/MILESTONE-2026-12-17-tcp.md`](docs/MILESTONE-2026-12-17-tcp.md).
+
+```text
+[PASS] Socket created
+[PASS] TCP connection established!
+[PASS] Network probe completed
+```
+
 ## 🎉 Milestone: both agents in a browser tab
 
 > [!NOTE]
@@ -240,7 +251,8 @@ Codex never hit it because its Rust runtime doesn't run that check, which is why
 | ✅ | **Pick your agent** | the page opens on a picker (Claude Code or Codex); `?cmd=` links still boot directly |
 | 🟡 | **Clean qemu-wasm rebuild** | the published WebAssembly build was made incrementally with the POPCNT fix. A from-scratch `make qemu-wasm` with both patches hasn't been rerun yet |
 | 🟡 | **Interactive TUI in the tab** | the checks run one command and power off. A full interactive session (keyboard in, TUI out) in the tab is next |
-| 🟡 | **Network in the tab** | the page boots with no network card (`-nic none`). Browsers can't open raw sockets, so reaching the model APIs from a tab needs a relay; that design is still open |
+| ✅ | **TCP in the tab** | with `?net=browser` the guest gets virtio-net and `192.168.127.10`. `netprobe` completes a TCP `connect()` to the in-browser stack. [Details](docs/MILESTONE-2026-12-17-tcp.md) |
+| 🟡 | **Internet from the tab** | the in-browser stack sends traffic out only through the Fetch API, so HTTP(S) only, and CORS applies. DNS, an HTTPS request from the guest, and the model APIs are next |
 | 🟡 | **Sign-in** | no logins are baked in, on purpose. Bringing your own token to the tab is still to design |
 | ⛔ | **Agent sandboxes** | both agents' sandboxes want Linux namespaces. A unikernel has none. The VM, and the tab around it, *is* the sandbox |
 
@@ -264,6 +276,9 @@ lilliput/
 │   ├── rootfs-skel/         📁 /etc for the guest
 │   └── web/                 🖥️  index.html (picker + terminal), agents-loader.js, serve.py,
 │                                browser-run.mjs (headless-Chrome driver), e2e-browser.sh
+│                            net/: the in-browser network stack (?net=browser)
+├── tools/netprobe/          🔌 TCP check for the guest (socket + connect)
+├── docs/                    📝 milestone write-ups
 ├── assets/screenshots/      📸 the in-tab runs shown above
 └── out/                     🏗️  everything built (git-ignored)
 ```
