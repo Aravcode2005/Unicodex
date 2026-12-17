@@ -32,11 +32,14 @@ Here a <b>1.1 MB kernel</b> carries <b>two agents that weigh 600 MB together</b>
 > [!NOTE]
 > **17 Dec 2026, afternoon.** The unikernel opened a **TCP connection from inside the tab**. With `?net=browser` the guest gets a virtio-net card and the IP `192.168.127.10`. A small probe ([`tools/netprobe`](tools/netprobe/)) calls `socket()` and `connect()`, and the handshake finishes on the in-browser network stack (c2w-net-proxy in a worker, behind Mock Service Worker). There's still no server, relay or tunnel. Write-up: [`docs/MILESTONE-2026-12-17-tcp.md`](docs/MILESTONE-2026-12-17-tcp.md).
 
-```text
-[PASS] Socket created
-[PASS] TCP connection established!
-[PASS] Network probe completed
-```
+<table>
+<tr>
+<td width="50%" align="center"><img src="assets/screenshots/tcp-gateway.png" alt="netprobe 192.168.127.1 80: TCP connection established inside the browser tab"/><br/><sub><code>netprobe 192.168.127.1 80</code> → <code>[PASS] TCP connection established!</code></sub></td>
+<td width="50%" align="center"><img src="assets/screenshots/tcp-1111-443.png" alt="netprobe 1.1.1.1 443: TCP connection established inside the browser tab"/><br/><sub><code>netprobe 1.1.1.1 443</code> → handshake with the in-tab stack</sub></td>
+</tr>
+</table>
+
+How every piece fits together, from the static files to the guest's syscalls and packets: [**System design (LLD)**](docs/SYSTEM-DESIGN.md).
 
 ## 🎉 Milestone: both agents in a browser tab
 
@@ -278,7 +281,7 @@ lilliput/
 │                                browser-run.mjs (headless-Chrome driver), e2e-browser.sh
 │                            net/: the in-browser network stack (?net=browser)
 ├── tools/netprobe/          🔌 TCP check for the guest (socket + connect)
-├── docs/                    📝 milestone write-ups
+├── docs/                    📝 SYSTEM-DESIGN.md (end-to-end LLD) · milestone write-ups
 ├── assets/screenshots/      📸 the in-tab runs shown above
 └── out/                     🏗️  everything built (git-ignored)
 ```

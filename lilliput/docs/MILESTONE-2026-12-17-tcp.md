@@ -7,11 +7,19 @@ TCP handshake there.
 
 ```
 [NET] Starting network probe
-[PASS] Socket created: fd=…
-[NET] Connecting to <IP>:<PORT>
+[PASS] Socket created: fd=3
+[NET] Connecting to 192.168.127.1:80
 [PASS] TCP connection established!
 [PASS] Network probe completed
 ```
+
+![netprobe in the tab](../assets/screenshots/tcp-gateway.png)
+
+| Probe (Chrome 158, 17 Dec ~14:20 IST) | Result |
+|---|---|
+| `netprobe 192.168.127.1 80` (gateway) | ✅ PASS, 3 of 3 runs |
+| `netprobe 1.1.1.1 443` | ✅ PASS (handshake with the in-tab stack, not with 1.1.1.1 itself) |
+| `netprobe 10.255.255.1 12345` | ⚠️ tab hung, no output. Navigating away recovered it. Under investigation |
 
 Probe: [`tools/netprobe/netprobe.c`](../tools/netprobe/netprobe.c), run with
 `index.html?net=browser&cmd=/netprobe%20<IP>%20<PORT>`.
@@ -37,6 +45,8 @@ All the changes are in `reproduce/web/agents-loader.js`:
    `efi-virtio.rom` option ROM, and without this flag the device won't come up.
 3. **Debug hooks:** `?pause=1` starts QEMU paused (`-S`), and the console now
    shows the QEMU argument list, QEMU's stderr and `onAbort` messages.
+
+Full design: [`SYSTEM-DESIGN.md`](SYSTEM-DESIGN.md).
 
 ## Scope (stated honestly)
 
