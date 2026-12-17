@@ -134,8 +134,8 @@ Everything lands in `out/`. `make clean` deletes it.
 | 🔵 &nbsp;**Claude Code** | `@anthropic-ai/claude-code-linux-x64@2.1.346` · **305,488,744 bytes** · sha256 `b76dfbed…` |
 | 🔴 &nbsp;**Codex** | `@openai/codex@0.174.0` musl build · **292,071,096 bytes** · sha256 `3ad531ae…` |
 | 📦 &nbsp;**Whole root filesystem** | **574 MB**: two binaries, six glibc libraries, CA certs and five files in `/etc` |
-| 🩹 &nbsp;**Patches on upstream** | **21** Unikraft + **7** app-elfloader + **2** QEMU-wasm (build fix + POPCNT fix) |
-| ✅ &nbsp;**End-to-end checks** | **10 / 10** on KVM and in browser-like emulation · **4 / 5** in a real Chrome tab |
+| 🩹 &nbsp;**Patches on upstream** | **21** Unikraft + **7** app-elfloader + **3** QEMU-wasm (build fix + POPCNT fix + 9P errno) |
+| ✅ &nbsp;**End-to-end checks** | **10 / 10** on KVM and in browser-like emulation · **5 / 5** in a real Chrome tab |
 | 🌐 &nbsp;**In the tab** | ~**575 MiB** downloaded once per run · `codex --version` **~31 s** · `claude --version` **~56 s** |
 
 </div>

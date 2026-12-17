@@ -294,7 +294,7 @@ Getting a real-world agent running here meant hunting down every place where Uni
 - [x] Multiprocess kernel: Codex spawns tools, signals process groups and completes a **full agent turn** with a clean shutdown (fixes below, sent upstream)
 - [ ] Real terminal size (boot param / virtio-console resize)
 - [ ] Browser OAuth sign-in, no device code
-- [x] **Boot both agents in a browser tab** 🌐 (17 Dec 2026): QEMU-wasm + POPCNT fix, 4 / 5 checks in real Chrome, agent picker page · [Lilliput](lilliput/#-milestone-both-agents-in-a-browser-tab)
+- [x] **Boot both agents in a browser tab** 🌐 (17 Dec 2026): QEMU-wasm + POPCNT fix, 5 / 5 checks in real Chrome, saved across refreshes, agent picker page · [Lilliput](lilliput/#-milestone-both-agents-in-a-browser-tab)
 - [ ] Interactive agent session in the tab: keyboard in, TUI out, network to the model APIs
 - [ ] Claude Code on the same kernel: `--version`, `--help`, `mcp list`, `doctor`, `auth status` and `-p` (up to its real `Not logged in` check) all give the right output after 11 fixes (sent upstream below); some runs still crash at shutdown on a leaked 9P fid; sign-in and agent turns next
 
