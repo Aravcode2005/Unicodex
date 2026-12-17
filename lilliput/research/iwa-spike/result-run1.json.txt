@@ -1,0 +1,76 @@
+listener up: true
+{
+  "results": {
+    "env": {
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "crossOriginIsolated": true,
+      "origin": "isolated-app://ynb5o2s3tw7qxpfubkvopwtvaqvhkynkt7cvgy2lk5hp47crls7aaaac",
+      "hasTCPSocket": true,
+      "hasTCPServerSocket": true,
+      "hasUDPSocket": true
+    },
+    "tests": [
+      {
+        "name": "loopback listener 127.0.0.1:1455 receives redirect",
+        "pass": false,
+        "ms": 61,
+        "error": "InvalidAccessError: Access to the requested host or port is blocked."
+      },
+      {
+        "name": "raw TCP + HTTP to example.com:80",
+        "pass": true,
+        "ms": 448,
+        "detail": {
+          "remoteAddress": "104.20.23.154",
+          "remotePort": 80,
+          "statusLine": "HTTP/1.1 200 OK"
+        }
+      },
+      {
+        "name": "raw TLS ClientHello -> ServerHello from api.anthropic.com:443",
+        "pass": true,
+        "ms": 129,
+        "detail": {
+          "remoteAddress": "160.79.104.10",
+          "tlsRecord": "handshake(0x16)",
+          "recordVersion": "0x303",
+          "firstMessage": "ServerHello(0x02)"
+        }
+      },
+      {
+        "name": "raw TLS ClientHello -> ServerHello from chatgpt.com:443",
+        "pass": true,
+        "ms": 85,
+        "detail": {
+          "remoteAddress": "172.64.155.209",
+          "tlsRecord": "handshake(0x16)",
+          "recordVersion": "0x303",
+          "firstMessage": "ServerHello(0x02)"
+        }
+      },
+      {
+        "name": "raw TLS ClientHello -> ServerHello from auth.openai.com:443",
+        "pass": true,
+        "ms": 155,
+        "detail": {
+          "remoteAddress": "172.64.146.15",
+          "tlsRecord": "handshake(0x16)",
+          "recordVersion": "0x303",
+          "firstMessage": "ServerHello(0x02)"
+        }
+      },
+      {
+        "name": "raw TLS ClientHello -> ServerHello from platform.claude.com:443",
+        "pass": true,
+        "ms": 5137,
+        "detail": {
+          "remoteAddress": "160.79.104.10",
+          "tlsRecord": "handshake(0x16)",
+          "recordVersion": "0x303",
+          "firstMessage": "ServerHello(0x02)"
+        }
+      }
+    ]
+  },
+  "ordinaryTabSaw": "chrome-error://chromewebdata/ | This site can’t be reached\n\nlocalhost refused to connect.\n\nTry:\n\nChecking the connection\nChecking the proxy and the firewall\nERR_CONNECTION_REFUSED\nReload\nDetails"
+}

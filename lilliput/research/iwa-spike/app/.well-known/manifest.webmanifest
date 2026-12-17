@@ -1,0 +1,15 @@
+{
+  "name": "Lilliput Direct Sockets spike",
+  "short_name": "Lilliput spike",
+  "version": "0.0.1",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "icons": [{ "src": "/icon.png", "sizes": "256x256", "type": "image/png" }],
+  "permissions_policy": {
+    "cross-origin-isolated": ["self"],
+    "direct-sockets": ["self"],
+    "direct-sockets-private": ["self"]
+  }
+}

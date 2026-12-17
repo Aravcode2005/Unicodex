@@ -237,7 +237,7 @@ agent: openat("/root/.claude/settings.json")
   ← Rlopen / Rread data back up the same path
 ```
 
-MEMFS lives in the tab's memory, so **writes are lost on reload** (see §11 for persistence).
+MEMFS lives in the tab's memory. `persist.js` mirrors `/root` and `/work` to IndexedDB so they survive a reload (§11.1).
 
 ### 6.3 TCP connect from the guest ✅ (17 Dec 2026)
 
@@ -399,15 +399,20 @@ Measured times in the tab (Chrome 158): `codex --version` 31 s, `claude --versio
 - **No secrets are baked in.** The rootfs has no logins (`Not logged in` checks).
 - **Network egress** is only `fetch()` from the page origin, governed by CORS.
   The guest can't open arbitrary sockets to the internet.
-- **TLS MITM (📐).** The in-tab proxy terminates the guest's TLS with a cert
-  generated in the tab. The key never leaves the tab, but the guest has to trust it.
+- **No TLS MITM (decision, 17 Dec).** The in-tab proxy *can* terminate the guest's
+  TLS with a CA generated in the tab, but the guest does **not** trust that CA, so
+  HTTPS from the guest fails verification. Trusting it would expose every token to
+  the page and break the "no weakening of security mechanisms" constraint. See
+  [NET-AUTH-FEASIBILITY.md](NET-AUTH-FEASIBILITY.md).
+- **Ownership presentation.** MEMFS has no owners (uid 0). The loader reports uid/gid
+  1000, the guest user, for `/pack/rootfs`, as the native host's 9P share does.
 - **COOP/COEP** isolate the page from other origins (a requirement, not a choice).
 
-### 11.1 Persistence 📐
+### 11.1 Persistence ✅ (17 Dec 2026)
 
 | State | Where | Design |
 |---|---|---|
-| Agent config and credentials (`/root/.claude`, `/root/.codex`) | MEMFS today (lost on reload) | Mirror these directories to **OPFS/IndexedDB**: restore before `main()`, sync on VM exit and on `visibilitychange` |
+| Agent config and credentials (`/root`), user files (`/work`) | MEMFS + **IndexedDB** (`lilliput-persist`) | `reproduce/web/persist.js`: restore before QEMU starts; save changed files every 5 s, on `visibilitychange`/`pagehide` and at VM exit; `?reset=1` / "Forget saved data" wipes. Not encrypted against same-origin script (serve from a dedicated origin). |
 | Large binaries | HTTP cache | Cache Storage keyed by manifest sha, so a reload skips the 590 MiB download |
 
 ---
@@ -420,17 +425,20 @@ Measured times in the tab (Chrome 158): `codex --version` 31 s, `claude --versio
 | Tab stops responding after `netprobe 10.255.255.1 12345` | net stack / main thread | **Observed 17 Dec.** No output, and the screenshot tools timed out for >2 min. Navigating away recovers. Cause not found yet (suspect: the guest's SYN retries + stack polling on the main thread) |
 | First load sometimes `TypeError: Failed to fetch` in the loader | page ↔ service worker | Seen once on 17 Dec. A reload fixed it. Suspected: the MSW service worker taking control mid-load (not confirmed) |
 | Status pill shows `exit null` on the local dev page | dev loader | The local copy has the exit-code line commented out. The repo loader sets it |
-| Intermittent 9P `fid_active_list` assertion at unmount | Unikraft 9pfs | Known fid leak. Partly fixed (`0006`) |
+| 9P `fid_active_list` assertion at unmount | Unikraft 9pfs | Known fid leak, partly fixed (`0006`). In the tab it ends 3 / 5 runs *after* correct output (more often for Codex, now that its temp dirs are created) |
 | Codex fresh home: SQLite WAL needs writable `MAP_SHARED` | Unikraft vfscore | Not implemented |
 | Guest output appears twice in the banner | console mux | Cosmetic. Suspected: serial and hvc0 share one muxed chardev |
 
 ---
 
-## 13. Roadmap (in order)
+## 13. Outcome and what would come next
 
-1. **HTTPS probe** through `192.168.127.253:80` with the proxy CA, to `https://` a CORS-open URL.
-2. **Agent API reachability**: run `claude -p` / `codex exec` with `HTTPS_PROXY` + CA env. Record the CORS result for each API host.
-3. **Sign-in** inside the tab: the official OAuth flows, opened in a browser popup. No device code, no API keys.
-4. **Persistence**: OPFS mirror of `/root/.claude` and `/root/.codex` (§11.1).
-5. **Interactive TUI**: keep the VM running and route keyboard input through xterm-pty.
-6. **Fix the tab hang** (§12) and add a timeout to `netprobe` (`SO_SNDTIMEO` / non-blocking connect).
+Done: in-tab boot of both agents (5 / 5 checks print the right output), persistence, and the in-tab filesystem fixes (`/proc/self/fd` chmod, ownership, `symlinkat`).
+
+Ruled out by research ([NET-AUTH-FEASIBILITY.md](NET-AUTH-FEASIBILITY.md), [LIMITATIONS.md](LIMITATIONS.md)): official sign-in and model access from a standard tab. Trusting the proxy CA (the earlier roadmap items 1–2) is **dropped**, because it decrypts the agents' tokens in the page.
+
+If the work continued:
+1. **Claude Code via an Isolated Web App + Direct Sockets.** Measured to work for TLS egress, and the callback port range fits (`research/iwa-spike/`). Build the TCP forwarder, DNS over `UDPSocket`, and the callback relay.
+2. **Interactive TUI**: keep the VM running and route keyboard input through xterm-pty.
+3. **9P fid leak** at unmount (upstream #2032/#2033) and SQLite WAL (`MAP_SHARED`).
+4. **Fix the tab hang** (§12) and add a timeout to `netprobe`.

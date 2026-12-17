@@ -69,6 +69,7 @@ Module['onAbort'] = function (reason) { console.error('[QEMU ABORT]', reason); }
   Module['quit'] = function (code, toThrow) {
     if (/callMain/.test(new Error().stack || '')) throw toThrow;
     if (window.__agent.status !== 'exited') Module['onExit'](code);
+    if (window.lilliputPersist) window.lilliputPersist.save(); // keep what the agent wrote
     try { Module['PThread'] && Module['PThread'].terminateAllThreads(); } catch (e) {}
     throw toThrow;
   };
@@ -91,6 +92,42 @@ Module['onAbort'] = function (reason) { console.error('[QEMU ABORT]', reason); }
         window.__agent.loadedMiB = Math.round(loaded / 1048576);
       }
       for (const l of m.links) FS.symlink(l.t, '/' + l.p);
+
+      // The guest runs as uid 1000 (kernel config). On KVM/native QEMU the 9P
+      // share belongs to the host user (1000) too. Emscripten's MEMFS has no
+      // owners and reports uid 0 for every file, so Claude Code's temp-dir
+      // ownership check ("owned by uid 0, expected 1000") failed in the tab.
+      // Report the guest user as the owner of its own root filesystem, exactly
+      // as on the native host. Nothing else changes: the check itself still runs.
+      const stat = FS.stat;
+      FS.stat = function (path, dontFollow) {
+        const a = stat.call(this, path, dontFollow);
+        if (typeof path === 'string' && path.startsWith('/pack/rootfs')) { a.uid = 1000; a.gid = 1000; }
+        return a;
+      };
+      // QEMU's 9P server sets file modes with chmod("/proc/self/fd/N") (its
+      // race-free fchmodat). On Linux that path is a magic link to the open
+      // file. Emscripten's /proc/self/fd/N is a stub node with no setattr, so
+      // FS.chmod threw errno 63 (EPERM): the guest saw EPERM for every mkdir
+      // and fchmod (Claude Code: "EPERM ... mkdir '/tmp/claude-1000'").
+      // Resolve the fd to its file, as the Linux kernel does.
+      const chmod = FS.chmod;
+      FS.chmod = function (path, mode, dontFollow) {
+        const fd = typeof path === 'string' && /^\/proc\/self\/fd\/(\d+)$/.exec(path);
+        if (fd) {
+          const stream = FS.getStreamChecked(+fd[1]);
+          return chmod.call(this, stream.node, mode, dontFollow);
+        }
+        return chmod.call(this, path, mode, dontFollow);
+      };
+      FS.mkdirTree('/pack/rootfs/work'); // workspace for user files (persisted)
+
+      // Persistence (persist.js): put back what the agents saved before.
+      if (window.lilliputPersist) {
+        if (params.get('reset') === '1') await window.lilliputPersist.reset();
+        window.__agent.restored = await window.lilliputPersist.restore(FS);
+        window.lilliputPersist.start();
+      }
       window.__agent.status = 'booting';
       window.__agent.tBoot = performance.now();
       Module['removeRunDependency']('agents-rootfs');

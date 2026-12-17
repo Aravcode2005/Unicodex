@@ -158,7 +158,8 @@
       </form>
 
       <div class="note">⏱️ The first run downloads ~600&nbsp;MB (both agent binaries) and then boots the VM in software
-        emulation, so a <code>--version</code> takes about a minute. Every run is a fresh VM: reload or go back to start another.</div>
+        emulation, so a <code>--version</code> takes about a minute. Every run boots a fresh VM, but the agents' <code>/root</code> (settings and, once signed in, logins) and your <code>/work</code> files are kept in this browser (IndexedDB) across refreshes.
+        <button class="btn" type="button" id="forgetBtn" title="Delete everything Lilliput saved in this browser, including logins">Forget saved data</button> <span id="savedInfo"></span></div>
 
       <div class="how">
         <b>What happens when you click Run</b>
@@ -196,6 +197,7 @@
     </div>
 
     <script src="./dist/stack.js"></script>
+    <script src="./persist.js"></script>
     <script src="./agents-loader.js"></script>
     <script type="module">
       const params = new URLSearchParams(location.search);
@@ -210,6 +212,15 @@
       if (!cmd) {
         // ---------- picker ----------
         document.getElementById('picker').hidden = false;
+        const info = document.getElementById('savedInfo');
+        const showSaved = async () => {
+          try { const l = await window.lilliputPersist.list(); info.textContent = l.length ? `💾 ${l.filter(e => e.type === 'file').length} saved files` : '💾 nothing saved yet'; }
+          catch (e) { info.textContent = ''; }
+        };
+        showSaved();
+        document.getElementById('forgetBtn').addEventListener('click', async () => {
+          await window.lilliputPersist.reset(); showSaved();
+        });
         document.querySelectorAll('.run').forEach((b) => b.addEventListener('click', () => go(b.dataset.cmd)));
         document.getElementById('customForm').addEventListener('submit', (e) => {
           e.preventDefault();
