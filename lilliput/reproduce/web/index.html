@@ -128,6 +128,7 @@
       <div class="termwrap"><div id="terminal"></div></div>
     </div>
 
+    <script src="./dist/stack.js"></script>
     <script src="./agents-loader.js"></script>
     <script type="module">
       const params = new URLSearchParams(location.search);
@@ -194,7 +195,39 @@
 
         Module.pty = slave;
         Module['mainScriptUrlOrBlob'] = location.origin + location.pathname.replace(/[^/]*$/, '') + 'out.js';
-        await initEmscriptenModule(Module);
+        if (params.get('net') === 'browser') {
+    console.log('[NET] Initializing networking stack');
+
+    const stackAddress = 'http://localhost:9999/';
+    const stackWorkerFile =
+        new URL('./dist/stack-worker.js', location.href).href;
+    const stackImage =
+        new URL('./c2w-net-proxy.wasm.gzip', location.href).href;
+
+    Module['websocket'] = {
+        url: stackAddress
+    };
+
+    await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            reject(new Error('Networking initialization timed out'));
+        }, 60000);
+
+        Stack.Start(
+            stackAddress,
+            stackWorkerFile,
+            stackImage,
+            (cert) => {
+                clearTimeout(timer);
+                console.log('[NET] Networking worker ready');
+                resolve();
+            }
+        );
+    });
+}
+
+console.log('[QEMU] Starting emulator');
+await initEmscriptenModule(Module);
         const oldPoll = Module['TTY'].stream_ops.poll;
         const pty = Module['pty'];
         Module['TTY'].stream_ops.poll = function (stream, timeout) {

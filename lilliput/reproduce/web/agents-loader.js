@@ -14,6 +14,13 @@ var Module = typeof Module !== 'undefined' ? Module : {};
   const params = new URLSearchParams(location.search);
   const cmd = (params.get('cmd') || '').trim();
   const mem = params.get('mem') || '1G';
+   const networkEnabled = params.get('net') === 'browser';
+
+if (networkEnabled) {
+    Module['websocket'] = {
+        url: 'http://localhost:9999/'
+    };
+}
   if (!cmd) { window.__agent = { status: 'idle' }; return; }
 
   window.__agent = { cmd, mem, status: 'loading', loadedMiB: 0, exit: null, t0: performance.now() };
@@ -25,7 +32,12 @@ var Module = typeof Module !== 'undefined' ? Module : {};
     '-L', '/pack/',
     '-bios', '/pack/bios-256k.bin',
     '-nodefaults', '-display', 'none', '-monitor', 'none',
-    '-nic', 'none',
+    ...(networkEnabled ? [
+    '-netdev', 'socket,id=vmnic,connect=localhost:8888',
+    '-device', 'virtio-net-pci,netdev=vmnic'
+] : [
+    '-nic', 'none'
+]),
     // kernel log and the app console share the terminal
     '-chardev', 'stdio,id=c0,mux=on,signal=off',
     '-serial', 'chardev:c0',

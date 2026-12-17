@@ -14,6 +14,8 @@ SITE=$OUT/browser
 say "assembling $SITE"
 rm -rf "$SITE"; mkdir -p "$SITE/vendor" "$SITE/pack"
 cp "$REPRO/web/index.html" "$REPRO/web/agents-loader.js" "$SITE/"
+# in-browser network stack (used with ?net=browser), see web/net/README.md
+cp -r "$REPRO/web/net/dist" "$REPRO/web/net/c2w-net-proxy.wasm.gzip" "$REPRO/web/net/mockServiceWorker.js" "$SITE/"
 cp "$QW/out.js" "$QW/qemu-system-x86_64.wasm" "$QW/qemu-system-x86_64.worker.js" "$SITE/"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 ( cd "$TMP" && npm pack -s "xterm@$XTERM_VERSION" "xterm-pty@$XTERM_PTY_VERSION" >/dev/null \
