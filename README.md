@@ -2,7 +2,7 @@
 
 <img src="assets/banner.svg" alt="Unicodex" width="100%"/>
 
-<h3>The official, unmodified OpenAI Codex CLI, booted straight on a unikernel.</h3>
+<h3>The official, unmodified OpenAI Codex CLI, booted straight on a unikernel.<br/>And now Claude Code too, inside a browser tab.</h3>
 
 <p>No Linux kernel. No distro. No shell. No container.<br/>
 Just a <b>~1 MB kernel</b>, <b>one ELF</b>, and an AI agent that writes code.</p>
@@ -28,8 +28,13 @@ Just a <b>~1 MB kernel</b>, <b>one ELF</b>, and an AI agent that writes code.</p
 </div>
 
 > [!TIP]
-> ### 🎉 New (17 Dec 2026): Claude Code **and** Codex run inside a browser tab · [**Lilliput**](lilliput/)
-> The same kernel boots the official, unmodified **Claude Code** and **Codex** inside **QEMU compiled to WebAssembly**, in a normal Chrome tab, from static files only. Open the page, pick an agent, watch it boot. **4 / 5** checks pass in a real tab (`claude -p` still hits a 9P `EPERM` there), **10 / 10** on KVM and browser-like emulation, and everything rebuilds from public sources with one `make`. **[→ screenshots and how-to](lilliput/)**
+> ### 🏝️ Now in a browser tab: [**Lilliput**](lilliput/)
+> The same kernel boots the official, unmodified **Claude Code** *and* **Codex** inside **QEMU compiled to WebAssembly**, in a normal Chrome tab, from static files only. There is no server-side VM.
+> - **5 / 5** in-tab checks print the right output (`claude -p hi` reaches its own `Not logged in`).
+> - The agents' settings and your files **survive a refresh** (IndexedDB).
+> - **10 / 10** checks pass on KVM, and everything rebuilds from public sources with one `make`.
+>
+> Official OAuth sign-in **cannot** work from a standard tab under strict rules: there is no raw TCP, and provider CORS blocks the endpoints. That is measured and explained in **[the limitations](lilliput/docs/LIMITATIONS.md)** and **[the feasibility study](lilliput/docs/NET-AUTH-FEASIBILITY.md)**. **[→ screenshots and how-to](lilliput/)**
 
 <p align="center">
   <a href="lilliput/"><img src="lilliput/assets/screenshots/picker.png" alt="Lilliput: pick Claude Code or Codex, boot it in the tab" width="80%"/></a>
