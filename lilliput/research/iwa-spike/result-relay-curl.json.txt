@@ -1,0 +1,14 @@
+relay up: {"target":33761,"listenPort":44293,"conns":0,"up":0,"down":0,"requestLine":null,"responseLine":null,"error":null}
+{
+  "ordinaryTabSaw": null,
+  "relay": {
+    "target": 33761,
+    "listenPort": 44293,
+    "conns": 1,
+    "up": 125,
+    "down": 174,
+    "requestLine": "GET /callback?code=TEST_NOT_A_REAL_CODE&state=bogus HTTP/1.1",
+    "responseLine": "HTTP/1.1 400 Bad Request",
+    "error": null
+  }
+}

@@ -169,6 +169,7 @@ Code and full results: `research/iwa-spike/` (Chrome 158, Arch Linux, developer-
 | Real ClientHello to api.anthropic.com, platform.claude.com, chatgpt.com, auth.openai.com (443) | PASS ×4, real ServerHello (0x16/0x02) |
 | `TCPServerSocket` on 127.0.0.1:1455 | FAIL, `InvalidAccessError: Access to the requested host or port is blocked.` |
 | Bind probe | ports 1455, 8080 and 32767 blocked; 32768, 40000 and auto OK, on 127.0.0.1, ::1, ::, 0.0.0.0 → **rule: ≥ 32768** |
+| Callback relay: IWA listener → `TCPSocket` → real Claude Code listener (curl as client) | PASS: Claude's own `400 Invalid state parameter` came back through the relay. With an ordinary tab as client: connections accepted, but no bytes in 15 s (OPEN) |
 | Claude Code 2.1.346 `auth login` (throwaway HOME, browser-open neutered) | listens on `127.0.0.1:<OS-assigned port>`; `/callback` → 400 on a bogus code, other paths → 404. Authorize URL is an opaque server-side handle (`?<45 chars>`) |
 
 Documentation: Direct Sockets is "restricted to Isolated Web Apps". The initial IWA release targets "Chrome Enterprise administered ChromeOS devices and select development partners", with a dev-mode flag for development.

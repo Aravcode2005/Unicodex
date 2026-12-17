@@ -86,3 +86,22 @@ Rough estimate: 1–2 days. Steps 1 and 3 carry the risk.
 - Browser-only: yes (no server, no native code).
 - But the app must be **installed with a developer flag**. Officially, IWAs target managed ChromeOS and partners.
 - Present this as a validated research path, not as the submitted architecture, unless Arav decides otherwise.
+
+## Experiment 2: callback relay into the real Claude Code listener (17 Dec 2026, ~19:30 IST)
+
+**Question:** can the IWA carry the OAuth redirect into Claude Code's own callback listener? No credentials: the code is fake and the state is deliberately wrong, so Claude must reject it.
+
+**Setup:**
+- `relay.html` / `relay.js`: the IWA listens on an auto-assigned high port and pipes every connection to `127.0.0.1:<Claude's port>`.
+- Claude Code 2.1.346 (`auth login`, throwaway HOME, browser-open neutered) supplies the real listener.
+- Driver: `run-relay.mjs`. Manifest 0.0.3 adds the `local-network-access`, `local-network` and `loopback-network` policies. The permission was granted over DevTools, standing in for the user's "Allow".
+
+| Client | Result |
+|---|---|
+| `curl http://127.0.0.1:<relay>/callback?code=TEST_NOT_A_REAL_CODE&state=bogus` | **PASS.** The relay carried `GET /callback?...` (125 B) to Claude and brought back `HTTP/1.1 400 Bad Request` / `Invalid state parameter` (174 B), the same answer as calling Claude directly (`result-relay-curl.json.txt`). |
+| Without the local-network permission | The onward `TCPSocket` to 127.0.0.1 failed: `InvalidAccessError: Access to local network is blocked.` |
+| An **ordinary Chrome tab** navigating to the relay port | **OPEN.** The tab's connections were accepted and relayed onward (`conns: 2`), but no request bytes arrived within 15 s and the tab stayed on `about:blank`. Cause not found (guess: Chrome holds the navigation for a local-network check). |
+
+**Meaning for Lilliput:**
+- The loopback hop to `127.0.0.1` exists only in this simulation. In Lilliput, Claude runs inside the page's own guest, so the relay would hand bytes to the in-page network stack instead of dialing loopback.
+- The tab→IWA-listener step is the real flow's first hop, and it is still unproven.

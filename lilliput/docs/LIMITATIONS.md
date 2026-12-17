@@ -40,6 +40,7 @@ Status at submission, 18 Dec 2026. Every item says what the limit is, why it exi
   - Add a host listener for the callback port, plus a tiny relay inside the guest to Claude's `127.0.0.1` listener.
   - Package Lilliput as an Isolated Web App.
   - Estimate: 1–2 days.
+- **Relay measured (research/iwa-spike, experiment 2):** the IWA's listener relayed a callback request to the real Claude Code listener and returned Claude's own `400 Invalid state parameter` (client: curl). With an ordinary Chrome tab as the client, connections were accepted but no request bytes arrived. That first hop is still unproven.
 - **Open question:** Claude Code 2.1.346 hides its redirect URI behind an opaque server-side handle, so only a real sign-in shows whether Anthropic redirects to the loopback port or to the paste-a-code page. The paste flow is not allowed here.
 - **Caveat:** Isolated Web Apps are officially for managed ChromeOS and development partners. On desktop they need a developer flag. Whether that still counts as "browser-accessible" is a judgment call.
 
