@@ -1,0 +1,40 @@
+From 3a72577641139392f5cefdb984a55ce0582395da Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Fri, 18 Dec 2026 11:38:44 +0530
+Subject: [PATCH] lib/posix-unixsocket: Accept common recv/send flags
+
+MSG_DONTWAIT, MSG_NOSIGNAL and MSG_CMSG_CLOEXEC were refused with ENOSYS.
+---
+ lib/posix-unixsocket/unixsock.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/lib/posix-unixsocket/unixsock.c b/lib/posix-unixsocket/unixsock.c
+index 07e8ca57..300b2424 100644
+--- a/lib/posix-unixsocket/unixsock.c
++++ b/lib/posix-unixsocket/unixsock.c
+@@ -736,7 +736,11 @@ ssize_t unix_socket_recvmsg(posix_sock *file, struct msghdr *msg, int flags)
+ 	struct unix_sock_data *data = posix_sock_get_data(file);
+ 	ssize_t ret;
+ 
+-	if (unlikely(flags)) {
++	/* This op never blocks; posix-socket waits unless MSG_DONTWAIT is set.
++	 * MSG_CMSG_CLOEXEC has no effect since ancillary data is ignored.
++	 */
++	if (unlikely(flags & ~(MSG_DONTWAIT | MSG_NOSIGNAL |
++			       MSG_CMSG_CLOEXEC))) {
+ 		uk_pr_warn("Unsupported recv flags: %x\n", flags);
+ 		return -ENOSYS;
+ 	}
+@@ -797,7 +801,8 @@ ssize_t unix_socket_sendmsg(posix_sock *file,
+ 	const struct uk_file *wpipe;
+ 	ssize_t ret;
+ 
+-	if (unlikely(flags & ~MSG_NOSIGNAL)) {
++	/* This op never blocks; posix-socket waits unless MSG_DONTWAIT is set */
++	if (unlikely(flags & ~(MSG_DONTWAIT | MSG_NOSIGNAL))) {
+ 		uk_pr_warn("Unsupported send flags: %x\n", flags);
+ 		return -ENOSYS;
+ 	}
+-- 
+2.56.1
+

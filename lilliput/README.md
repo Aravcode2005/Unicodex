@@ -13,7 +13,7 @@ Here a <b>1.1 MB kernel</b> carries <b>two agents that weigh 600 MB together</b>
 [![Tests](https://img.shields.io/badge/end--to--end-10%2F10_passing-34A853?style=for-the-badge&labelColor=f1f3f4)](#-proof-make-test)
 [![In a tab](https://img.shields.io/badge/real_Chrome_tab-5%2F5_correct-34A853?style=for-the-badge&labelColor=f1f3f4)](#-proof-in-a-real-chrome-tab)
 [![Persistence](https://img.shields.io/badge/survives_refresh-IndexedDB-4285F4?style=for-the-badge&labelColor=f1f3f4)](#-final-state-18-dec-2026)
-[![Sign-in](https://img.shields.io/badge/official_OAuth-impossible_in_a_tab_(documented)-EA4335?style=for-the-badge&labelColor=f1f3f4)](docs/LIMITATIONS.md)
+[![Sign-in](https://img.shields.io/badge/official_OAuth-Claude_Code,_in_the_tab-34A853?style=for-the-badge&labelColor=f1f3f4)](oauth-app/)
 
 <b>
 <a href="#-milestone-both-agents-in-a-browser-tab">Screenshots</a> &nbsp;·&nbsp;
@@ -34,7 +34,9 @@ Here a <b>1.1 MB kernel</b> carries <b>two agents that weigh 600 MB together</b>
 > [!IMPORTANT]
 > **What works:** the official, unmodified Claude Code and Codex boot on a 1.1 MB Unikraft kernel inside QEMU-WebAssembly in a normal Chrome tab. They answer commands and reach their own sign-in checks. Their `/root` and your `/work` **survive a browser refresh** (IndexedDB). Nothing runs on a server.
 >
-> **What cannot work, and why:** official OAuth sign-in and authenticated use from a standard tab are impossible under the challenge's constraints. A web page has no raw TCP, so the CLIs' TLS cannot be end to end without a decrypting proxy or a relay. On top of that, the providers' sign-in and inference endpoints reject browser origins via CORS (measured). We tested the one browser technology that lifts the transport limit, Chrome's Direct Sockets in an Isolated Web App: it works for Claude Code in principle and is blocked for Codex by Chrome's port rule.
+> **Official sign-in:** Claude Code's own browser OAuth flow completes inside the tab when Lilliput is installed as a Chrome **Isolated Web App**. Its TLS stays end to end, and there is no API key, device code, pasted code, tunnel or backend. → **[oauth-app](oauth-app/)**
+>
+> **What cannot work, and why:** the same sign-in from an *ordinary website* (no raw TCP, and the providers' endpoints refuse browser origins), and Codex sign-in in either form (its redirect is fixed to port 1455; Chrome allows apps only ports from 32768).
 >
 > 📄 **[Limitations](docs/LIMITATIONS.md)** · **[Networking & OAuth feasibility study](docs/NET-AUTH-FEASIBILITY.md)** · **[Checked against the brief](docs/REQUIREMENTS-CHECK.md)** · **[Isolated Web App test](research/iwa-spike/)**
 
@@ -43,12 +45,21 @@ Here a <b>1.1 MB kernel</b> carries <b>two agents that weigh 600 MB together</b>
   <br/><sub><code>claude -p hi</code> in the tab now gets as far as it can without a sign-in: <code>Not logged in · Please run /login</code>.</sub>
 </p>
 
+<table>
+<tr>
+<td width="50%" align="center"><img src="assets/screenshots/oauth-signin.png" alt="claude auth login in the tab, with an Open sign-in page button"/><br/><sub><b>Official sign-in.</b> The button appears once the callback port is bound.</sub></td>
+<td width="50%" align="center"><img src="assets/screenshots/shell-typing.png" alt="An interactive bash session typed into the tab"/><br/><sub><b>Interactive shell.</b> Echo, editing, history and Ctrl-C, typed into the tab.</sub></td>
+</tr>
+</table>
+
 **Fixed on the last day** (all in our own code, none in the CLIs):
 
 1. **EPERM on every `mkdir`/`fchmod` in the tab.** QEMU's 9P server sets modes with `chmod("/proc/self/fd/N")`. Emscripten's `/proc/self/fd/N` is a stub with no `setattr`, so `FS.chmod` threw errno 63 (EPERM). The loader now resolves the fd to its file, as Linux does.
 2. **"Temp directory owned by uid 0, expected 1000".** The browser's in-memory filesystem has no owners and says uid 0. The loader reports the guest user as owner of its own rootfs, as the native host does. Claude Code's check still runs.
 3. **Emulator crash on any guest `symlink()`.** Emscripten's generated `___syscall_symlinkat` skipped the pointer-to-string conversion. Fixed post-build by [`reproduce/web/fix-out-js.py`](reproduce/web/fix-out-js.py).
-4. **Persistence.** [`reproduce/web/persist.js`](reproduce/web/persist.js) restores `/root` and `/work` from IndexedDB before boot and saves changes every 5 s, when the tab is hidden, and at exit. "Forget saved data" (or `?reset=1`) wipes it.
+4. **Typing in the tab.** Two bugs. The first key froze QEMU, because `xterm-pty` blocked on a non-blocking terminal (fixed by the same script). Then typed text stayed invisible until Enter, because the kernel's console kept claiming more input was waiting ([patch 0030](reproduce/patches/unikraft)). Now a key shows up in **5 ms** (median, measured in the tab; worst of 26 keys 11 ms).
+5. **Claude Code's Bash and Write tools.** Eight kernel fixes: the parent's TLS for `vfork` children, a race in `mmap`, socket flags, `/proc/self/fd/N/<path>`, window size and Ctrl-C ([patches 0022–0029](reproduce/patches/unikraft)).
+6. **Persistence.** [`reproduce/web/persist.js`](reproduce/web/persist.js) restores `/root` and `/work` from IndexedDB before boot and saves changes every 5 s, when the tab is hidden, and at exit. "Forget saved data" (or `?reset=1`) wipes it.
 
 ## 🎉 Milestone: TCP from inside the browser tab
 
@@ -97,7 +108,7 @@ What had to happen for this: the [**POPCNT fix**](#-the-bug-that-only-lived-in-t
 - 🌐 **Built for the browser.** QEMU is compiled to WebAssembly, and the kernel and root filesystem load into the tab's memory. There is no server-side VM: the page *is* the computer.
 - ♻️ **Reproducible from zero.** One `make` fetches every input from public sources at a pinned commit or checksum, applies our patches and builds the result. One `make test` proves it works.
 
-No Linux kernel. No distro. No container. No shell. Just a kernel, a loader and the agent.
+No Linux kernel. No distro. No container. Just a kernel, a loader and the agent.
 
 <img src="../assets/divider.svg" width="100%" alt=""/>
 
@@ -111,6 +122,9 @@ make test       # boot both agents, 10 checks             ~2 min
 make qemu-wasm  # QEMU → WebAssembly (docker)             ~1 h
 make browser    # assemble the static site in out/browser
 make serve      # → http://localhost:8099/   pick Claude Code or Codex
+
+make oauth-app                 # the Isolated Web App, for the official sign-in
+oauth-app/lilliput.sh login    # → click "Open sign-in page", approve
 ```
 
 Direct links skip the picker: `index.html?cmd=/claude%20--version`, `index.html?cmd=/codex%20login%20status`, or any command line, e.g. `?cmd=/claude%20doctor&mem=2G`.
@@ -130,11 +144,11 @@ Everything lands in `out/`. `make clean` deletes it.
 
 | | |
 |:--|:--|
-| 🧠 &nbsp;**Kernel image** | **1,108,496 bytes**, one image for both agents |
+| 🧠 &nbsp;**Kernel image** | **1,112,592 bytes**, one image for both agents |
 | 🔵 &nbsp;**Claude Code** | `@anthropic-ai/claude-code-linux-x64@2.1.346` · **305,488,744 bytes** · sha256 `b76dfbed…` |
 | 🔴 &nbsp;**Codex** | `@openai/codex@0.174.0` musl build · **292,071,096 bytes** · sha256 `3ad531ae…` |
 | 📦 &nbsp;**Whole root filesystem** | **574 MB**: two binaries, six glibc libraries, CA certs and five files in `/etc` |
-| 🩹 &nbsp;**Patches on upstream** | **21** Unikraft + **7** app-elfloader + **3** QEMU-wasm (build fix + POPCNT fix + 9P errno) |
+| 🩹 &nbsp;**Patches on upstream** | **30** Unikraft + **7** app-elfloader + **3** QEMU-wasm (build fix + POPCNT fix + 9P errno) |
 | ✅ &nbsp;**End-to-end checks** | **10 / 10** on KVM and in browser-like emulation · **5 / 5** in a real Chrome tab |
 | 🌐 &nbsp;**In the tab** | ~**575 MiB** downloaded once per run · `codex --version` **~31 s** · `claude --version` **~56 s** |
 
@@ -213,16 +227,16 @@ Each check boots a **fresh copy** of the rootfs and passes only if the exact exp
 
 ```text
 ==> end-to-end tests (all)
-  PASS  kvm      /claude --version          14s  exit clean
+  PASS  kvm      /claude --version          15s  exit clean
   PASS  kvm      /claude -p hi              12s  exit clean
-  PASS  kvm      /claude mcp list            9s  exit clean
-  PASS  kvm      /codex --version            4s  exit clean
-  PASS  kvm      /codex login status         6s  exit clean
-  PASS  browser  /claude --version           9s  exit clean
-  PASS  browser  /claude -p hi              16s  exit clean
-  PASS  browser  /claude mcp list           13s  exit clean
-  PASS  browser  /codex --version            8s  exit clean
-  PASS  browser  /codex login status         7s  exit clean
+  PASS  kvm      /claude mcp list           11s  exit clean
+  PASS  kvm      /codex --version            6s  exit clean
+  PASS  kvm      /codex login status         5s  exit clean
+  PASS  browser  /claude --version          18s  exit clean
+  PASS  browser  /claude -p hi              21s  exit clean
+  PASS  browser  /claude mcp list           14s  exit clean
+  PASS  browser  /codex --version            7s  exit clean
+  PASS  browser  /codex login status         6s  exit clean
 
 ==> 10 passed, 0 failed
 ```
@@ -245,7 +259,7 @@ PASS  /claude -p hi        110.4 s   Not logged in · Please run /login   clean 
 5 / 5 correct output · 2 / 5 clean power-off · persistence restored 0 → 8 → 10 → 10 → 17 entries across the runs
 ```
 
-<sub>17 Dec 2026, evening · Chrome 158 headless · 1 GiB guest · first run started with <code>?reset=1</code> · times include downloading ~575 MiB from localhost.</sub>
+<sub>17 Dec 2026, evening, with the 21-patch kernel · Chrome 158 headless · 1 GiB guest · first run started with <code>?reset=1</code> · times include downloading ~575 MiB from localhost.</sub>
 
 "exit dirty" is the known Unikraft 9P fid leak at unmount (`uk_list_empty(&fid_mgmt->fid_active_list)`). It happens **after** the agent has printed its answer. Since `mkdir` works in the tab, Codex creates its temp dirs, and the leak now shows on most Codex runs. Upstream fixes: unikraft #2032/#2033.
 
@@ -276,14 +290,18 @@ Codex never hit it because its Rust runtime doesn't run that check, which is why
 | ✅ | **Reproducible** | kernel and rootfs rebuilt from public sources reach 10 / 10 |
 | ✅ | **Both agents in a real tab** | all five checks print the right output, including `claude -p hi` → `Not logged in`. **5 / 5** ([details](#-proof-in-a-real-chrome-tab)) |
 | ✅ | **Survives a refresh** | `/root` (agent config; credentials once they exist) and `/work` are kept in IndexedDB ([`persist.js`](reproduce/web/persist.js)) |
-| 🟡 | **Clean shutdown** | 3 / 5 tab runs end with the known 9P fid leak *after* correct output |
+| 🟡 | **Clean shutdown** | some runs end with the 9P fid leak *after* correct output: 3 / 5 tab runs with the 21-patch kernel, 1 / 20 native runs with the current one (patch 0026 fixes one cause) |
 | ✅ | **Pick your agent** | the page opens on a picker (Claude Code or Codex); `?cmd=` links still boot directly |
 | 🟡 | **Clean qemu-wasm rebuild** | the published WebAssembly build was made incrementally with the POPCNT fix. A from-scratch `make qemu-wasm` with both patches hasn't been rerun yet |
-| 🟡 | **Interactive TUI in the tab** | the checks run one command and power off. A full interactive session (keyboard in, TUI out) in the tab is next |
+| ✅ | **Interactive shell in the tab** | bash with echo, editing, history and Ctrl-C, typed into a real tab, 5 ms per key ([test](oauth-app/test/ui-test.mjs)) |
+| 🟡 | **Claude Code's full-screen TUI** | renders and takes typing on KVM; not yet verified in the tab |
+| ✅ | **Claude Code working in the tab** | signed in with a real account, it ran a bash loop with its Bash tool, saved the result with its Write tool and answered, in one 7-minute run |
+| 🟡 | **External programs from bash** | no `fork()`, so bash can't start `ls` and friends: builtins only |
 | ✅ | **TCP in the tab** | with `?net=browser` the guest gets virtio-net and `192.168.127.10`. `netprobe` completes a TCP `connect()` to the in-browser stack. [Details](docs/MILESTONE-2026-12-17-tcp.md) |
 | 🟡 | **Internet from the tab** | plain HTTP works through the Fetch bridge. HTTPS from the guest fails certificate checks **by design**: the bridge would have to decrypt it ([why](docs/NET-AUTH-FEASIBILITY.md)) |
-| ⛔ | **Official sign-in** | impossible from a standard tab under the constraints (no raw TCP; provider CORS). Codex is also blocked in an Isolated Web App (port rule). Claude Code is feasible there but not built. [Limitations](docs/LIMITATIONS.md) |
-| 🟡 | **Streaming** | the Fetch bridge buffers whole responses; fixable, moot until sign-in works |
+| ✅ | **Claude Code sign-in** | official OAuth with a real account, in the tab: the redirect comes back by itself, with no code to paste. Runs as an [Isolated Web App](oauth-app/) (needs a Chrome developer flag or enterprise policy). [What was verified](docs/LIMITATIONS.md#21-claude-code-sign-in-through-an-isolated-web-app-built) |
+| ⛔ | **Sign-in on a plain website · Codex sign-in** | impossible under the constraints: no raw TCP and provider CORS; Codex also by Chrome's port rule. [Limitations](docs/LIMITATIONS.md) |
+| 🟡 | **Streaming** | the plain website's Fetch bridge buffers whole responses. The app doesn't use it: its connections are raw TCP |
 | ⛔ | **Agent sandboxes** | both agents' sandboxes want Linux namespaces. A unikernel has none. The VM, and the tab around it, *is* the sandbox |
 
 <img src="../assets/divider.svg" width="100%" alt=""/>
@@ -292,7 +310,7 @@ Codex never hit it because its Rust runtime doesn't run that check, which is why
 
 ```text
 lilliput/
-├── Makefile                 ▶ make · make test · make qemu-wasm · make browser · make serve
+├── Makefile                 ▶ make · make test · make qemu-wasm · make browser · make serve · make oauth-app
 ├── reproduce/
 │   ├── versions.env         📌 every pinned commit, version and sha256
 │   ├── common.sh            🔧 shared helpers (fetch at a commit, apply patches, check sha256)
@@ -301,13 +319,14 @@ lilliput/
 │   ├── qemu-wasm.sh         ⚙️  QEMU → WebAssembly in docker
 │   ├── browser.sh           🌐 assemble the static site
 │   ├── test.sh              ✅ the 10 end-to-end checks
-│   ├── patches/             🩹 unikraft (21) · app-elfloader (7) · qemu-wasm (3)
+│   ├── patches/             🩹 unikraft (30) · app-elfloader (7) · qemu-wasm (3)
 │   ├── configs/             ⚙️  kernel.config
 │   ├── rootfs-skel/         📁 /etc for the guest
 │   └── web/                 🖥️  index.html (picker + terminal), agents-loader.js, persist.js
 │                                (refresh-proof /root and /work), fix-out-js.py, serve.py,
 │                                browser-run.mjs (headless-Chrome driver), e2e-browser.sh
 │                            net/: the in-browser network stack (?net=browser)
+├── oauth-app/              🔐 Isolated Web App: official Claude Code sign-in, shell, launcher, tests
 ├── tools/netprobe/          🔌 TCP check for the guest (socket + connect)
 ├── research/iwa-spike/      🧪 Chrome Direct Sockets test (raw TLS to the providers, port rule)
 ├── docs/                    📝 SYSTEM-DESIGN.md (end-to-end LLD) · LIMITATIONS.md ·

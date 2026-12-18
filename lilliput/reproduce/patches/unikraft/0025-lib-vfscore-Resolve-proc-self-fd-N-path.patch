@@ -1,0 +1,113 @@
+From 19016b902a17ca58a304ca5c975a6e352832e54d Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Fri, 18 Dec 2026 11:38:44 +0530
+Subject: [PATCH] lib/vfscore: Resolve /proc/self/fd/N/<path>
+
+Also stop path_conv() from joining dotfiles to the directory without a slash.
+---
+ lib/vfscore/task.c | 54 +++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 51 insertions(+), 3 deletions(-)
+
+diff --git a/lib/vfscore/task.c b/lib/vfscore/task.c
+index ef6e9f22..d9135725 100644
+--- a/lib/vfscore/task.c
++++ b/lib/vfscore/task.c
+@@ -37,6 +37,7 @@
+ #define _BSD_SOURCE
+ 
+ #include <limits.h>
++#include <stdbool.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <stdio.h>
+@@ -77,7 +78,9 @@ path_conv(const char *wd, const char *cpath, char *full)
+ 		strlcpy(full, wd, PATH_MAX);
+ 		len = strlen(wd);
+ 		tgt += len;
+-		if (len > 1 && path[0] != '.') {
++		/* "." and "./x" get their '/' below; names like ".x" do not */
++		if (len > 1 && !(path[0] == '.' &&
++				 (path[1] == '\0' || path[1] == '/'))) {
+ 			*tgt = '/';
+ 			tgt++;
+ 			len++;
+@@ -122,6 +125,43 @@ path_conv(const char *wd, const char *cpath, char *full)
+ 	return (0);
+ }
+ 
++/*
++ * Check for a path that goes through a /proc/self/fd/<n> magic link, e.g.,
++ * /proc/self/fd/<n>/name. Runtimes use these to create files relative to an
++ * already verified directory. We have no procfs, so the caller must resolve
++ * the remainder (@rest) relative to @fd. The link itself is not matched since
++ * its meaning depends on whether the operation follows links.
++ */
++static bool path_through_fd(const char *path, int *fd, const char **rest)
++{
++	static const char *const prefixes[] = {
++		"/proc/self/fd/", "/proc/thread-self/fd/"
++	};
++	const char *num;
++	char *end;
++	size_t i;
++	long n;
++
++	for (i = 0; i < ARRAY_SIZE(prefixes); i++) {
++		if (strncmp(path, prefixes[i], strlen(prefixes[i])))
++			continue;
++
++		num = path + strlen(prefixes[i]);
++		if (*num < '0' || *num > '9')
++			return false;
++		n = strtol(num, &end, 10);
++		if (*end != '/' || n > INT_MAX)
++			return false;
++		while (*end == '/')
++			end++;
++
++		*fd = (int)n;
++		*rest = *end ? end : ".";
++		return true;
++	}
++	return false;
++}
++
+ /*
+  * Convert to full path from the cwd of task and path.
+  * @t:    task structure
+@@ -132,7 +172,11 @@ path_conv(const char *wd, const char *cpath, char *full)
+ int
+ task_conv(struct task *t, const char *cpath, int acc __unused, char *full)
+ {
+-	int rc;
++	const char *rest;
++	int rc, fd;
++
++	if (path_through_fd(cpath, &fd, &rest))
++		return taskat_conv(t, fd, rest, full) ? ENOENT : 0;
+ 
+ 	rc = path_conv(t->t_cwd, cpath, full);
+ 	if (rc != 0) {
+@@ -155,7 +199,8 @@ taskat_conv(struct task *t, int dirfd, const char *path, char *full)
+ {
+ 	struct vfscore_file *dirfp;
+ 	struct vnode *dirvp;
+-	int error;
++	const char *rest;
++	int error, fd;
+ 
+ 	UK_ASSERT(full);
+ 
+@@ -164,6 +209,9 @@ taskat_conv(struct task *t, int dirfd, const char *path, char *full)
+ 		goto out_error;
+ 	}
+ 
++	if (path_through_fd(path, &fd, &rest))
++		return taskat_conv(t, fd, rest, full) ? ENOENT : 0;
++
+ 	if (path[0] == '/') {
+ 		error = path_conv("", path, full);
+ 	} else if (dirfd == AT_FDCWD) {
+-- 
+2.56.1
+

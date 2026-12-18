@@ -19,8 +19,8 @@ Labels: **VERIFIED** means checked in source or by a live probe today. **DOC** m
 2. **Isolated Web App + Direct Sockets: tested (§6, `research/iwa-spike/`).**
    - Raw TCP from a browser-only app works. Real TLS ClientHellos to `api.anthropic.com`, `platform.claude.com`, `chatgpt.com` and `auth.openai.com` all got real ServerHellos. TLS stays end to end and CORS does not apply. **Both blockers are removed.**
    - Chrome allows `TCPServerSocket` only on ports **≥ 32768**. **Codex's** registered callback, `localhost:1455`, therefore cannot be received. **Codex sign-in stays impossible even there.**
-   - **Claude Code's** callback is an OS-assigned port on `127.0.0.1` (observed). In the guest, lwIP ephemeral ports are 49152–65535, so the app *can* bind the same number. **Claude Code sign-in is technically feasible this way.** It has not been built, and only a real sign-in can prove the last step.
-   - IWAs are officially limited to managed ChromeOS and development partners, plus a developer-mode flag on desktop. Whether that counts as "browser-accessible" is a judgment call, so it is presented as a validated research path, not as the shipped architecture.
+   - **Claude Code's** callback is an OS-assigned port on `127.0.0.1` (observed). In the guest, lwIP ephemeral ports are 49152–65535, so the app *can* bind the same number. **Claude Code sign-in works this way.** Built on 18 Dec; what was verified is in [LIMITATIONS §2.1](LIMITATIONS.md): [`oauth-app/`](../oauth-app/).
+   - IWAs are officially limited to managed ChromeOS and development partners, plus a developer-mode flag on desktop. Whether that counts as "browser-accessible" is a judgment call, and the docs say so openly.
 
 ---
 
@@ -227,7 +227,7 @@ Security: storage is per origin and is not encrypted against same-origin script.
 ## 9. Outcome (what was done with this research)
 
 - Shipped: persistence (§8); in-tab fixes so Claude Code reaches its login check (`/proc/self/fd` chmod, file ownership, Emscripten `symlinkat`); documentation of every limit (`docs/LIMITATIONS.md`).
-- Validated, not built: the IWA path for Claude Code (§6).
+- Built on 18 Dec, after this study: the IWA path for Claude Code (§6). See [`oauth-app/`](../oauth-app/).
 - Not done: streaming fix (§7). It only matters once the guest can reach the model APIs.
 
 ---

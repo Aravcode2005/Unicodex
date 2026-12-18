@@ -1,0 +1,164 @@
+From 5a7d489d1088aa2ca256ad509f747b2eab2d04a5 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Fri, 18 Dec 2026 11:38:44 +0530
+Subject: [PATCH] lib/ukfile-console: Window size, foreground group and Ctrl-C
+
+Store the size set with TIOCSWINSZ, answer TIOCGPGRP/TIOCSPGRP and turn the
+interrupt and quit characters into signals when ISIG is set.
+---
+ lib/ukfile-console/console.c | 109 +++++++++++++++++++++++++++++++++--
+ 1 file changed, 104 insertions(+), 5 deletions(-)
+
+diff --git a/lib/ukfile-console/console.c b/lib/ukfile-console/console.c
+index ff57c392..cda57ed0 100644
+--- a/lib/ukfile-console/console.c
++++ b/lib/ukfile-console/console.c
+@@ -24,6 +24,11 @@
+ #include <uk/console/driver.h>
+ #include <uk/posix-fd.h>
+ 
++#if CONFIG_LIBPOSIX_PROCESS_SIGNAL
++#include <signal.h>
++#include <uk/syscall.h>
++#endif /* CONFIG_LIBPOSIX_PROCESS_SIGNAL */
++
+ #if CONFIG_LIBUKFS_DEVFS
+ #include <uk/devfs.h>
+ #include <uk/fs.h>
+@@ -55,7 +60,7 @@ static const char SERIAL_VOLID[] = "serial_vol";
+ #define SERIAL_TERMIOS_OFLAGS (OPOST|ONLCR)
+ #endif
+ #define SERIAL_TERMIOS_CFLAGS (CREAD|CS8|B38400)
+-#define SERIAL_TERMIOS_LFLAGS (ICANON|ECHO)
++#define SERIAL_TERMIOS_LFLAGS (ISIG|ICANON|ECHO)
+ 
+ /* Linux only fills in 19 chars; bincompat might expect this */
+ #define KNCCS 19
+@@ -101,6 +106,70 @@ static inline void serial_in_map(char *buf, __sz len)
+ 			buf[i] = '\n';
+ }
+ 
++/* Window size, shared like the settings above. Nobody tells us the size of the
++ * terminal behind the console, so it is up to userland to set it (TIOCSWINSZ).
++ */
++static struct winsize serial_winsz = { .ws_row = 24, .ws_col = 80 };
++
++#if CONFIG_LIBPOSIX_PROCESS_SIGNAL
++/* Foreground process group; 0 if not set */
++static pid_t serial_fg_pgrp;
++
++/* Without a (still existing) foreground group, the caller is in foreground */
++static pid_t serial_get_fg_pgrp(void)
++{
++	if (serial_fg_pgrp > 1 &&
++	    uk_syscall_r_kill(-(long)serial_fg_pgrp, 0) != -ESRCH)
++		return serial_fg_pgrp;
++	return (pid_t)uk_syscall_r_getpgrp();
++}
++
++/* Handle the INTR and QUIT characters in bytes just read. Like on Linux, they
++ * signal the foreground process group and discard the input before them.
++ * NOTE: Input is only looked at when read, so a process that does not read
++ * from the console cannot be interrupted.
++ * Returns the number of bytes left in @buf, or -EINTR if there are none.
++ */
++static __ssz serial_in_sig(struct uk_console *cons, char *buf, __sz len)
++{
++	int signum = 0;
++	__sz i, start = 0;
++	pid_t pgrp;
++
++	if (!(serial_tios.lflag & ISIG))
++		return (__ssz)len;
++
++	for (i = 0; i < len; i++) {
++		if (!buf[i])
++			continue;
++		if ((cc_t)buf[i] == serial_tios.cc[VINTR])
++			signum = SIGINT;
++		else if ((cc_t)buf[i] == serial_tios.cc[VQUIT])
++			signum = SIGQUIT;
++		else
++			continue;
++		start = i + 1;
++	}
++	if (!signum)
++		return (__ssz)len;
++
++	if (serial_tios.lflag & ECHO)
++		uk_console_out_direct(cons, signum == SIGINT ? "^C" : "^\\", 2);
++
++	pgrp = serial_get_fg_pgrp();
++	uk_syscall_r_kill(pgrp > 1 ? -(long)pgrp : 0, signum);
++
++	memmove(buf, buf + start, len - start);
++	return len > start ? (__ssz)(len - start) : -EINTR;
++}
++#else /* !CONFIG_LIBPOSIX_PROCESS_SIGNAL */
++static inline __ssz serial_in_sig(struct uk_console *cons __unused,
++				  char *buf __unused, __sz len)
++{
++	return (__ssz)len;
++}
++#endif /* !CONFIG_LIBPOSIX_PROCESS_SIGNAL */
++
+ static inline int serial_echo(void)
+ {
+ 	return !!(serial_tios.lflag & ECHO);
+@@ -388,6 +457,12 @@ static ssize_t serial_read_async(const struct uk_file *f,
+ 			return (ssize_t)rc;
+ 		}
+ 
++		rc = serial_in_sig(cons, buf, (__sz)rc);
++		if (rc < 0) {
++			uk_mutex_unlock(&consf->mtx);
++			return total ? total : (ssize_t)rc;
++		}
++
+ 		total += rc;
+ 
+ 		last = buf + rc - 1;
+@@ -608,12 +683,36 @@ static int serial_ctl(const struct uk_file *f __maybe_unused,
+ 		{
+ 			struct winsize *winsz = (struct winsize *)arg1;
+ 
+-			*winsz = (struct winsize){
+-				.ws_row = 24,
+-				.ws_col = 80
+-			};
++			if (unlikely(!winsz))
++				return -EFAULT;
++			*winsz = serial_winsz;
++			return 0;
++		}
++		case TIOCSWINSZ:
++		{
++			const struct winsize *winsz =
++				(const struct winsize *)arg1;
++
++			if (unlikely(!winsz))
++				return -EFAULT;
++			/* TODO: Raise SIGWINCH */
++			serial_winsz = *winsz;
+ 			return 0;
+ 		}
++#if CONFIG_LIBPOSIX_PROCESS_SIGNAL
++		case TIOCGPGRP:
++			if (unlikely(!arg1))
++				return -EFAULT;
++			*(pid_t *)arg1 = serial_get_fg_pgrp();
++			return 0;
++		case TIOCSPGRP:
++			if (unlikely(!arg1))
++				return -EFAULT;
++			if (unlikely(*(const pid_t *)arg1 <= 0))
++				return -EINVAL;
++			serial_fg_pgrp = *(const pid_t *)arg1;
++			return 0;
++#endif /* CONFIG_LIBPOSIX_PROCESS_SIGNAL */
+ 		/* Sending breaks not supported; no-op */
+ 		case TCSBRK:
+ 		case TCSBRKP:
+-- 
+2.56.1
+

@@ -1,0 +1,62 @@
+From baa6fe0731f459b6d73a4d923bcf07da1c700bac Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Fri, 18 Dec 2026 11:38:44 +0530
+Subject: [PATCH] drivers/virtio/console: Add klog parameter
+
+virtio_console.klog=0 keeps kernel messages off a virtio console that is used
+as the application's terminal.
+---
+ drivers/virtio/console/Makefile.uk      |  1 +
+ drivers/virtio/console/virtio_console.c | 12 +++++++++++-
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/virtio/console/Makefile.uk b/drivers/virtio/console/Makefile.uk
+index 347217a0..ef1c952f 100644
+--- a/drivers/virtio/console/Makefile.uk
++++ b/drivers/virtio/console/Makefile.uk
+@@ -1,4 +1,5 @@
+ $(eval $(call addlib_s,libvirtio_console,$(CONFIG_LIBVIRTIO_CONSOLE)))
++$(eval $(call addlib_paramprefix,libvirtio_console,virtio_console))
+ 
+ # common virtio headers
+ LIBVIRTIO_CONSOLE_CINCLUDES-y  += -I$(LIBVIRTIO_BUS_BASE)/include
+diff --git a/drivers/virtio/console/virtio_console.c b/drivers/virtio/console/virtio_console.c
+index 93f23573..ef34a9bc 100644
+--- a/drivers/virtio/console/virtio_console.c
++++ b/drivers/virtio/console/virtio_console.c
+@@ -9,6 +9,7 @@
+ #include <uk/assert.h>
+ #include <uk/print.h>
+ #include <uk/essentials.h>
++#include <uk/libparam.h>
+ #include <uk/paging.h>
+ #include <uk/sglist.h>
+ 
+@@ -18,6 +19,14 @@
+ 
+ #include "virtio_console_priv.h"
+ 
++/* Whether console ports also receive kernel messages (default). Disable this
++ * to keep the terminal of an application free of them, e.g., if they already
++ * go to a serial console.
++ */
++static __u8 vtcons_klog = 1;
++UK_LIBPARAM_PARAM_ALIAS(klog, &vtcons_klog, __u8,
++			"Send kernel messages to virtio consoles (0/1)");
++
+ /* Virtqueue indices for port 0 */
+ #define VTCONS_RXQ_IDX				0
+ #define VTCONS_TXQ_IDX				1
+@@ -638,7 +647,8 @@ static void vtcons_handle_console_port(struct vtcons_dev *dev,
+ 	 * or component would attempt to register anything with this port.
+ 	 */
+ 	uk_console_async_init(&port->con_drv, name, ops,
+-			      UK_CONSOLE_FLAG_ASYNC_RX | UK_CONSOLE_FLAG_STDOUT,
++			      UK_CONSOLE_FLAG_ASYNC_RX |
++			      (vtcons_klog ? UK_CONSOLE_FLAG_STDOUT : 0),
+ 			      UK_CONSOLE_CLASS_HVC);
+ 	uk_console_register(&port->con_drv.cons);
+ 
+-- 
+2.56.1
+

@@ -1,0 +1,133 @@
+From 5ffad6c607d8a75a00313c32865d4df4d448d7ca Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Fri, 18 Dec 2026 11:38:44 +0530
+Subject: [PATCH] lib/posix-process: Give vfork children the parent's TLS
+
+The child of vfork()/clone(CLONE_VM) without CLONE_SETTLS started with the
+kernel's TLS pointer instead of the calling thread's, so its first TLS access
+faulted. Pass the user TLS pointer to clone_setup_child_ctx().
+---
+ lib/posix-process/arch/arm64/clone.c               | 13 ++++---------
+ lib/posix-process/arch/arm64/include/arch/clone.h  |  3 ++-
+ lib/posix-process/arch/x86_64/clone.c              | 14 +++++---------
+ lib/posix-process/arch/x86_64/include/arch/clone.h |  3 ++-
+ lib/posix-process/clone.c                          |  7 ++++++-
+ 5 files changed, 19 insertions(+), 21 deletions(-)
+
+diff --git a/lib/posix-process/arch/arm64/clone.c b/lib/posix-process/arch/arm64/clone.c
+index 2b75624d..61a9ef05 100644
+--- a/lib/posix-process/arch/arm64/clone.c
++++ b/lib/posix-process/arch/arm64/clone.c
+@@ -10,12 +10,12 @@
+ #include <uk/lcpu.h>
+ 
+ void clone_setup_child_ctx(struct ukarch_execenv *pexecenv,
+-			   struct uk_thread *child, __uptr sp)
++			   struct uk_thread *child, __uptr sp,
++			   __uptr utlsp)
+ {
+ 	struct ukarch_execenv *cexecenv;
+ 	struct ukarch_auxspcb *auxspcb;
+ 	__uptr auxsp_pos;
+-	__u64 tlsp;
+ 
+ 	UK_ASSERT(pexecenv);
+ 	UK_ASSERT(child);
+@@ -48,13 +48,8 @@ void clone_setup_child_ctx(struct ukarch_execenv *pexecenv,
+ 	/* Use new stack pointer */
+ 	uk_lcpu_regs_set(cexecenv->regs, SP, sp);
+ 
+-	/* Use parent's userland TPIDR_EL0 if clone did not have SETTLS */
+-	if (!child->tlsp)
+-		tlsp = uk_lcpu_sysctx_get(pexecenv->sysctx, TLSP);
+-	else
+-		tlsp = child->tlsp;
+-
+-	uk_lcpu_sysctx_set(cexecenv->sysctx, TLSP, tlsp);
++	/* Use the userland TLS pointer chosen by uk_clone() */
++	uk_lcpu_sysctx_set(cexecenv->sysctx, TLSP, utlsp);
+ 
+ 	ukarch_ctx_init_entry1(&child->ctx,
+ 			       auxsp_pos,
+diff --git a/lib/posix-process/arch/arm64/include/arch/clone.h b/lib/posix-process/arch/arm64/include/arch/clone.h
+index 7b45d217..8f8bcc4f 100644
+--- a/lib/posix-process/arch/arm64/include/arch/clone.h
++++ b/lib/posix-process/arch/arm64/include/arch/clone.h
+@@ -14,6 +14,7 @@
+ #if !__ASSEMBLY__
+ 
+ void clone_setup_child_ctx(struct ukarch_execenv *pexecenv,
+-			   struct uk_thread *child, __uptr sp);
++			   struct uk_thread *child, __uptr sp,
++			   __uptr utlsp);
+ 
+ #endif /* !__ASSEMBLY__ */
+diff --git a/lib/posix-process/arch/x86_64/clone.c b/lib/posix-process/arch/x86_64/clone.c
+index a7cc62c3..3f7813a8 100644
+--- a/lib/posix-process/arch/x86_64/clone.c
++++ b/lib/posix-process/arch/x86_64/clone.c
+@@ -10,11 +10,12 @@
+ #include <uk/lcpu.h>
+ 
+ void clone_setup_child_ctx(struct ukarch_execenv *pexecenv,
+-			   struct uk_thread *child, __uptr sp)
++			   struct uk_thread *child, __uptr sp,
++			   __uptr utlsp)
+ {
+ 	struct ukarch_execenv *cexecenv;
+ 	struct ukarch_auxspcb *auxspcb;
+-	__u64 gsbase, fsbase;
++	__u64 gsbase;
+ 	__uptr auxsp_pos;
+ 
+ 	UK_ASSERT(pexecenv);
+@@ -50,13 +51,8 @@ void clone_setup_child_ctx(struct ukarch_execenv *pexecenv,
+ 	gsbase = uk_lcpu_sysctx_get(pexecenv->sysctx, GSBASE);
+ 	uk_lcpu_sysctx_set(cexecenv->sysctx, GSBASE, gsbase);
+ 
+-	/* Use parent's fsbase if clone did not have SETTLS */
+-	if (!child->tlsp)
+-		fsbase = uk_lcpu_sysctx_get(pexecenv->sysctx, FSBASE);
+-	else
+-		fsbase = child->tlsp;
+-
+-	uk_lcpu_sysctx_set(cexecenv->sysctx, FSBASE, fsbase);
++	/* Use the userland TLS pointer chosen by uk_clone() */
++	uk_lcpu_sysctx_set(cexecenv->sysctx, FSBASE, utlsp);
+ 
+ 	ukarch_ctx_init_entry1(&child->ctx,
+ 			       auxsp_pos,
+diff --git a/lib/posix-process/arch/x86_64/include/arch/clone.h b/lib/posix-process/arch/x86_64/include/arch/clone.h
+index 0b425f31..9bf2973d 100644
+--- a/lib/posix-process/arch/x86_64/include/arch/clone.h
++++ b/lib/posix-process/arch/x86_64/include/arch/clone.h
+@@ -14,6 +14,7 @@
+ #if !__ASSEMBLY__
+ 
+ void clone_setup_child_ctx(struct ukarch_execenv *pexecenv,
+-			   struct uk_thread *child, __uptr sp);
++			   struct uk_thread *child, __uptr sp,
++			   __uptr utlsp);
+ 
+ #endif /* !__ASSEMBLY__ */
+diff --git a/lib/posix-process/clone.c b/lib/posix-process/clone.c
+index b0ad799b..1b82e0b8 100644
+--- a/lib/posix-process/clone.c
++++ b/lib/posix-process/clone.c
+@@ -396,7 +396,12 @@ int uk_clone(struct clone_args *cl_args, size_t cl_args_len,
+ 		    t, t->name ? child->name : "<unnamed>",
+ 		    child, child->name ? child->name : "<unnamed>", ret);
+ 
+-	clone_setup_child_ctx(execenv, child, (__uptr)stack);
++	/* The child returns to userland with the passed TLS (CLONE_SETTLS) or
++	 * the parent's. Do not derive that from child->tlsp: for CLONE_VFORK
++	 * it is the Unikraft TLS, which the child's libc must not see.
++	 */
++	clone_setup_child_ctx(execenv, child, (__uptr)stack,
++			      tls ? (__uptr)tls : child->tlsp);
+ 
+ 	uk_thread_set_runnable(child);
+ 
+-- 
+2.56.1
+

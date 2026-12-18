@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lilliput: Claude Code + Codex on Unikraft, in your browser</title>
+    <link rel="stylesheet" href="./vendor/xterm.css" />
+    <style>
+      :root {
+        --blue: #4285f4; --red: #ea4335; --yellow: #fbbc05; --green: #34a853;
+        --ink: #202124; --muted: #5f6368; --line: #dadce0; --soft: #f1f3f4;
+        --claude: #d97757; --codex: #10a37f;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #fff; }
+      a { color: var(--blue); text-decoration: none; }
+      code, kbd, .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; }
+
+      /* ---------- picker ---------- */
+      #picker { max-width: 980px; margin: 0 auto; padding: 48px 24px 64px; }
+      .word { font-size: 44px; font-weight: 700; letter-spacing: -1px; margin: 0; }
+      .word span:nth-child(4n+1) { color: var(--blue); }
+      .word span:nth-child(4n+2) { color: var(--red); }
+      .word span:nth-child(4n+3) { color: var(--yellow); }
+      .word span:nth-child(4n+4) { color: var(--green); }
+      .lede { font-size: 18px; color: var(--muted); margin: 6px 0 28px; max-width: 720px; }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; }
+      .chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--muted); background: #fff; }
+      .chip b { color: var(--ink); font-weight: 600; }
+      .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+      .card { border: 1px solid var(--line); border-radius: 16px; padding: 22px; background: #fff;
+              box-shadow: 0 1px 2px rgba(60,64,67,.15), 0 1px 3px 1px rgba(60,64,67,.08); }
+      .card h2 { margin: 0 0 2px; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+      .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+      .card .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+      .run { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px;
+             border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 8px 0;
+             background: var(--soft); color: var(--ink); font-size: 14px; cursor: pointer; transition: .15s; }
+      .run:hover { background: #e8f0fe; border-color: var(--blue); }
+      .run .mono { font-size: 13px; }
+      .run .go { color: var(--blue); font-weight: 600; font-size: 13px; white-space: nowrap; }
+      .custom { margin-top: 28px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      .custom input, .custom select { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: 14px ui-monospace, Menlo, monospace; }
+      .custom input { flex: 1; min-width: 260px; }
+      .btn { border: 0; border-radius: 10px; padding: 10px 18px; background: var(--blue); color: #fff; font-weight: 600; cursor: pointer; }
+      .note { margin-top: 32px; padding: 14px 16px; border-left: 4px solid var(--yellow); background: #fef7e0; border-radius: 8px; color: var(--ink); font-size: 14px; }
+      .how { margin-top: 28px; color: var(--muted); font-size: 14px; }
+      .how ol { padding-left: 20px; }
+
+      /* ---------- terminal view (playful) ---------- */
+      #runner { display: none; height: 100vh; flex-direction: column; position: relative; overflow: hidden;
+                background: #fff radial-gradient(#e8eaed 1px, transparent 1px) 0 0 / 22px 22px; }
+      .blob { position: absolute; width: 420px; height: 420px; border-radius: 50%; filter: blur(70px); opacity: .28;
+              z-index: 0; animation: drift 18s ease-in-out infinite alternate; pointer-events: none; }
+      .blob.b1 { background: var(--blue);   top: -120px; left: -100px; }
+      .blob.b2 { background: var(--red);    top: 30%;    right: -140px; animation-delay: -4s; }
+      .blob.b3 { background: var(--yellow); bottom: -160px; left: 20%; animation-delay: -8s; }
+      .blob.b4 { background: var(--green);  bottom: 10%;  left: -160px; animation-delay: -12s; }
+      @keyframes drift { to { transform: translate(60px, 40px) scale(1.15); } }
+
+      .bar { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 14px 22px; flex-wrap: wrap; }
+      .bar .back { font-weight: 600; padding: 6px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+                   color: var(--ink); transition: transform .15s, box-shadow .15s; }
+      .bar .back:hover { transform: translateX(-3px) rotate(-2deg); box-shadow: 0 4px 12px rgba(66,133,244,.25); }
+      .mini { font-weight: 800; font-size: 20px; letter-spacing: -.5px; margin-right: 4px; }
+      .mini span:nth-child(4n+1) { color: var(--blue); }  .mini span:nth-child(4n+2) { color: var(--red); }
+      .mini span:nth-child(4n+3) { color: var(--yellow); } .mini span:nth-child(4n+4) { color: var(--green); }
+      .mini span { display: inline-block; animation: hop 2.4s ease-in-out infinite; }
+      .mini span:nth-child(2){animation-delay:.1s}.mini span:nth-child(3){animation-delay:.2s}.mini span:nth-child(4){animation-delay:.3s}
+      .mini span:nth-child(5){animation-delay:.4s}.mini span:nth-child(6){animation-delay:.5s}.mini span:nth-child(7){animation-delay:.6s}
+      .mini span:nth-child(8){animation-delay:.7s}
+      @keyframes hop { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-5px); } }
+      .agent { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; background: #fff; border: 1px solid var(--line);
+               border-radius: 999px; padding: 5px 12px; }
+      .agent .dot { animation: pulse 1.6s ease-in-out infinite; }
+      @keyframes pulse { 50% { transform: scale(1.35); box-shadow: 0 0 0 5px rgba(0,0,0,.05); } }
+      .netbadge { display: none; background: #e6f4ea; color: #137333; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; }
+      .pill { margin-left: auto; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700;
+              background: var(--soft); color: var(--muted); display: inline-flex; gap: 6px; align-items: center; transition: background .3s; }
+      .pill .emo { display: inline-block; }
+      .pill.loading { background: #e8f0fe; color: var(--blue); }  .pill.loading .emo { animation: bounce .8s infinite; }
+      .pill.booting { background: #fef7e0; color: #b06000; }       .pill.booting .emo { animation: spin 1.4s linear infinite; }
+      .pill.ok { background: #e6f4ea; color: var(--green); }       .pill.ok .emo { animation: tada .8s 2; }
+      .pill.bad { background: #fce8e6; color: var(--red); animation: shake .5s 2; }
+      @keyframes bounce { 50% { transform: translateY(-4px); } }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes tada { 30% { transform: scale(1.4) rotate(-12deg); } 60% { transform: scale(1.4) rotate(12deg); } }
+      @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+      .stage { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; padding: 0 22px 22px; min-height: 0; }
+      .quip { text-align: center; color: var(--muted); font-size: 14px; height: 22px; margin: 2px 0 10px; transition: opacity .4s; }
+      .window { flex: 1; display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: #14162b;
+                box-shadow: 0 24px 60px -12px rgba(32,33,36,.45), 0 0 0 1px rgba(255,255,255,.06) inset;
+                min-height: 0; animation: popin .5s cubic-bezier(.2,1.4,.4,1); }
+      @keyframes popin { from { transform: translateY(24px) scale(.97); opacity: 0; } }
+      .titlebar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #1d2040; color: #aab0d6;
+                  font: 12px ui-monospace, "JetBrains Mono", Menlo, monospace; user-select: none; }
+      .lights { display: flex; gap: 7px; }
+      .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; transition: transform .2s; }
+      .lights i:nth-child(1){background:var(--red)} .lights i:nth-child(2){background:var(--yellow)}
+      .lights i:nth-child(3){background:var(--green)} .lights i:nth-child(4){background:var(--blue)}
+      .titlebar:hover .lights i { transform: scale(1.25) translateY(-1px); }
+      .titlebar:hover .lights i:nth-child(2) { transition-delay: .05s } .titlebar:hover .lights i:nth-child(3) { transition-delay: .1s }
+      .titlebar:hover .lights i:nth-child(4) { transition-delay: .15s }
+      .titlebar .ttl { flex: 1; text-align: center; }
+      .titlebar .cmd { background: #2a2e58; color: #e8eaff; border-radius: 6px; padding: 2px 8px; }
+      .meter { height: 4px; background: #1d2040; }
+      .meter i { display: block; height: 100%; width: 0; transition: width .3s;
+                 background: linear-gradient(90deg, var(--blue) 0 25%, var(--red) 25% 50%, var(--yellow) 50% 75%, var(--green) 75%) 0 0 / 80px 100%;
+                 animation: march 1s linear infinite; }
+      @keyframes march { to { background-position: 80px 0; } }
+      .termwrap { flex: 1; padding: 14px 16px; overflow: hidden; }
+      #terminal { height: 100%; }
+      #terminal .xterm-viewport::-webkit-scrollbar { width: 10px; }
+      #terminal .xterm-viewport::-webkit-scrollbar-thumb { background: #2f3463; border-radius: 10px; }
+      .confetti { position: fixed; top: -12px; width: 9px; height: 14px; border-radius: 2px; z-index: 50; pointer-events: none;
+                  animation: fall linear forwards; }
+      @keyframes fall { to { transform: translateY(105vh) rotate(720deg); } }
+      @media (prefers-reduced-motion: reduce) { #runner *, .confetti { animation: none !important; } .confetti { display: none; } }
+    </style>
+  </head>
+  <body>
+    <!-- Picker: shown when the URL has no ?cmd= -->
+    <main id="picker" hidden>
+      <h1 class="word" aria-label="Lilliput"><span>L</span><span>i</span><span>l</span><span>l</span><span>i</span><span>p</span><span>u</span><span>t</span></h1>
+      <p class="lede">The official, unmodified <b>Claude Code</b> and <b>OpenAI Codex</b> CLIs, booted on a ~1&nbsp;MB
+        <b>Unikraft</b> unikernel, inside <b>QEMU compiled to WebAssembly</b>, inside this browser tab.
+        No backend, no Linux, no container.</p>
+      <div class="chips">
+        <span class="chip"><b>Kernel</b> Unikraft + app-elfloader</span>
+        <span class="chip"><b>Emulator</b> qemu-wasm (TCG → wasm)</span>
+        <span class="chip"><b>Guest RAM</b> 1&nbsp;GiB</span>
+        <span class="chip"><b>Server</b> static files only</span>
+      </div>
+
+      <div class="cards">
+        <section class="card">
+          <h2><span class="dot" style="background:var(--claude)"></span>Claude Code</h2>
+          <div class="sub">Anthropic · official npm build, byte for byte</div>
+          <button class="run" data-cmd="/claude --version"><span class="mono">claude --version</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/claude -p hi"><span class="mono">claude -p hi</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/claude mcp list"><span class="mono">claude mcp list</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/claude --help"><span class="mono">claude --help</span><span class="go">Run ▸</span></button>
+        </section>
+        <section class="card">
+          <h2><span class="dot" style="background:var(--codex)"></span>Codex</h2>
+          <div class="sub">OpenAI · official musl build, byte for byte</div>
+          <button class="run" data-cmd="/codex --version"><span class="mono">codex --version</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/codex login status"><span class="mono">codex login status</span><span class="go">Run ▸</span></button>
+          <button class="run" data-cmd="/codex --help"><span class="mono">codex --help</span><span class="go">Run ▸</span></button>
+        </section>
+      </div>
+
+      <form class="custom" id="customForm">
+        <input id="customCmd" placeholder="/claude doctor   or   /codex features list" aria-label="Command to run in the VM" />
+        <select id="mem" aria-label="Guest memory"><option>1G</option><option>2G</option></select>
+        <button class="btn" type="submit">Boot</button>
+      </form>
+
+      <div class="note">⏱️ The first run downloads ~600&nbsp;MB (both agent binaries) and then boots the VM in software
+        emulation, so a <code>--version</code> takes about a minute. Every run boots a fresh VM, but the agents' <code>/root</code> (settings and, once signed in, logins) and your <code>/work</code> files are kept in this browser (IndexedDB) across refreshes.
+        <button class="btn" type="button" id="forgetBtn" title="Delete everything Lilliput saved in this browser, including logins">Forget saved data</button> <span id="savedInfo"></span></div>
+
+      <div class="how">
+        <b>What happens when you click Run</b>
+        <ol>
+          <li>The tab fetches the kernel, firmware and root filesystem as static files into an in-memory filesystem.</li>
+          <li>QEMU (compiled to WebAssembly) boots the Unikraft kernel with that filesystem over virtio-9p.</li>
+          <li>The ELF loader maps the unmodified agent binary and the kernel answers its Linux system calls itself.</li>
+          <li>Output reaches this terminal through a virtio console; the VM powers off when the command exits.</li>
+        </ol>
+      </div>
+    </main>
+
+    <!-- Runner: shown when the URL has ?cmd= -->
+    <div id="runner">
+      <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i>
+      <div class="bar">
+        <a class="back" href="./index.html">← All agents</a>
+        <span class="mini" aria-label="Lilliput"><span>L</span><span>i</span><span>l</span><span>l</span><span>i</span><span>p</span><span>u</span><span>t</span></span>
+        <span class="agent"><span class="dot" id="agentDot"></span><span id="agentName"></span></span>
+        <span class="netbadge" id="netBadge">🌐 network on</span>
+        <span class="pill" id="pill"><span class="emo">✨</span><span id="pillText">starting</span></span>
+      </div>
+      <div class="stage">
+        <div class="quip" id="quip"></div>
+        <div class="window">
+          <div class="titlebar">
+            <span class="lights"><i></i><i></i><i></i><i></i></span>
+            <span class="ttl">🏝️ lilliput:~ $ <code class="cmd" id="cmdText"></code></span>
+            <span id="clock">0 s</span>
+          </div>
+          <div class="meter"><i id="meter"></i></div>
+          <div class="termwrap"><div id="terminal"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <script src="./tt.js"></script>
+    <script src="./dist/stack.js"></script>
+    <script src="./persist.js"></script>
+    <script src="./agents-loader.js"></script>
+    <script type="module" src="./oauth.js"></script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

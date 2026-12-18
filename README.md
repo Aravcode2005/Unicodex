@@ -34,7 +34,7 @@ Just a <b>~1 MB kernel</b>, <b>one ELF</b>, and an AI agent that writes code.</p
 > - The agents' settings and your files **survive a refresh** (IndexedDB).
 > - **10 / 10** checks pass on KVM, and everything rebuilds from public sources with one `make`.
 >
-> Official OAuth sign-in **cannot** work from a standard tab under strict rules: there is no raw TCP, and provider CORS blocks the endpoints. That is measured and explained in **[the limitations](lilliput/docs/LIMITATIONS.md)** and **[the feasibility study](lilliput/docs/NET-AUTH-FEASIBILITY.md)**. **[→ screenshots and how-to](lilliput/)**
+> **Official Claude Code sign-in works in the tab** when Lilliput runs as a Chrome Isolated Web App: Claude Code's own TLS and OAuth flow, with no API key, pasted code, tunnel or backend. **[→ oauth-app](lilliput/oauth-app/)** From a plain website it can't, and Codex can't in either form; the reasons are measured and explained in **[the limitations](lilliput/docs/LIMITATIONS.md)**. **[→ screenshots and how-to](lilliput/)**
 
 <p align="center">
   <a href="lilliput/"><img src="lilliput/assets/screenshots/picker.png" alt="Lilliput: pick Claude Code or Codex, boot it in the tab" width="80%"/></a>
@@ -292,10 +292,12 @@ Getting a real-world agent running here meant hunting down every place where Uni
 - [x] Swap the custom build for the **official, unmodified** binary
 - [ ] Writable `MAP_SHARED` file mappings, so SQLite WAL works on a fresh home
 - [x] Multiprocess kernel: Codex spawns tools, signals process groups and completes a **full agent turn** with a clean shutdown (fixes below, sent upstream)
-- [ ] Real terminal size (boot param / virtio-console resize)
-- [ ] Browser OAuth sign-in, no device code
+- [x] Real terminal size (`TIOCSWINSZ`), Ctrl-C and foreground process groups
+- [x] Browser OAuth sign-in for Claude Code, no device code: in the tab, as an Isolated Web App · [oauth-app](lilliput/oauth-app/)
+- [ ] Browser OAuth sign-in for Codex: blocked in Chrome by its fixed redirect port 1455
 - [x] **Boot both agents in a browser tab** 🌐 (17 Dec 2026): QEMU-wasm + POPCNT fix, 5 / 5 checks in real Chrome, saved across refreshes, agent picker page · [Lilliput](lilliput/#-milestone-both-agents-in-a-browser-tab)
-- [ ] Interactive agent session in the tab: keyboard in, TUI out, network to the model APIs
+- [x] Interactive shell in the tab, and Claude Code's network path to its API (as an Isolated Web App)
+- [ ] Claude Code's full-screen TUI in the tab (works on KVM)
 - [ ] Claude Code on the same kernel: `--version`, `--help`, `mcp list`, `doctor`, `auth status` and `-p` (up to its real `Not logged in` check) all give the right output after 11 fixes (sent upstream below); some runs still crash at shutdown on a leaked 9P fid; sign-in and agent turns next
 
 <img src="assets/divider.svg" width="100%" alt=""/>

@@ -1,0 +1,42 @@
+From 05e65ffa282e0794004f3cfd43b1f5a1ec9f75ca Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Fri, 18 Dec 2026 11:38:44 +0530
+Subject: [PATCH] lib/9pfs: Do not drop dentry references at unmount
+
+Releasing the tree's fids also dropped dentry refcounts, which tripped an
+assertion when the root was unmounted.
+---
+ lib/9pfs/9pfs_vfsops.c | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/lib/9pfs/9pfs_vfsops.c b/lib/9pfs/9pfs_vfsops.c
+index ed7133b9..d7921e61 100644
+--- a/lib/9pfs/9pfs_vfsops.c
++++ b/lib/9pfs/9pfs_vfsops.c
+@@ -229,14 +229,21 @@ out_free_mdata:
+ 	return rc;
+ }
+ 
++/* Release the fids of all dentries that are still around, so that we can
++ * disconnect. Leave the reference counts alone: a dentry can be referenced by
++ * its children only, so dropping references here would free it prematurely.
++ */
+ static void uk_9pfs_release_tree_fids(struct dentry *d)
+ {
+ 	struct dentry *p;
+ 
+ 	uk_list_for_each_entry(p, &d->d_child_list, d_child_link) {
+-		uk_9pfs_release_tree_fids(p);
+-		drele(p);
++		if (p->d_mount == d->d_mount)
++			uk_9pfs_release_tree_fids(p);
+ 	}
++
++	/* No-op if already released via another name of the same vnode */
++	uk_9pfs_free_vnode_data(d->d_vnode);
+ }
+ 
+ static int uk_9pfs_unmount(struct mount *mp, int flags __unused)
+-- 
+2.56.1
+

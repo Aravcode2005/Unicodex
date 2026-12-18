@@ -1,0 +1,100 @@
+From 622ef2a21bb4e3d48db00e843dd0c6ec38d3ba0c Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Fri, 18 Dec 2026 11:38:44 +0530
+Subject: [PATCH] lib/ukvmem: Link a VMA before populating it
+
+Populating can yield (e.g. on a 9P read). Until the VMA was linked, another
+thread could be handed the same address range. Link it first and keep it from
+being merged while it is populated.
+---
+ lib/ukvmem/vmem.c | 33 +++++++++++++++++++++++----------
+ 1 file changed, 23 insertions(+), 10 deletions(-)
+
+diff --git a/lib/ukvmem/vmem.c b/lib/ukvmem/vmem.c
+index 9b964f65..c1bb9434 100644
+--- a/lib/ukvmem/vmem.c
++++ b/lib/ukvmem/vmem.c
+@@ -251,6 +251,12 @@ static void vmem_vma_insert(struct uk_vas *vas, struct uk_vma *vma)
+ 	uk_list_add_tail(&vma->vma_list, &vas->vma_list);
+ }
+ 
++/* Internal VMA flag: The VMA is linked but still being populated. Since VMAs
++ * only merge if their flags are equal, this also keeps a VMA from being merged
++ * (and thus freed) while uk_vma_map() is still working on it.
++ */
++#define VMEM_VMA_FLAG_POPULATING	0x2
++
+ static inline int vmem_vma_can_merge(struct uk_vma *vma, struct uk_vma *next)
+ {
+ 	UK_ASSERT(vma);
+@@ -261,6 +267,7 @@ static inline int vmem_vma_can_merge(struct uk_vma *vma, struct uk_vma *next)
+ 		(vma->ops == next->ops) &&
+ 		(vma->attr == next->attr) &&
+ 		(vma->flags == next->flags) &&
++		!(vma->flags & VMEM_VMA_FLAG_POPULATING) &&
+ 		(vma->page_lvl == next->page_lvl) &&
+ 		(vma->name == next->name));
+ }
+@@ -717,22 +724,14 @@ int uk_vma_map(struct uk_vas *vas, __vaddr_t *vaddr, __sz len,
+ 
+ 	UK_ASSERT(vma);
+ 
+-	/* If this mapping replaces existing VMAs we now have to unmap them
+-	 * before we attempt to map the new VMA because this entail changes to
+-	 * the page table.
+-	 */
+ 	if (vma_start) {
+ 		UK_ASSERT(vma_end);
+ 
+ 		/* Unlink all VMAs starting from vma_start to vma_end */
+ 		vma_start->vma_list.prev->next = vma_end->vma_list.next;
+ 		vma_end->vma_list.next->prev   = vma_start->vma_list.prev;
+-
+-		vmem_vma_unmap_and_free_vmas(vma_start, vma_end);
+ 	}
+ 
+-	UK_ASSERT(vmem_vma_find(vas, va, len) == __NULL);
+-
+ 	/* Extract extended flags */
+ 	extf = flags & (UK_VMA_MAP_EXTF_MASK << UK_VMA_MAP_EXTF_SHIFT);
+ 
+@@ -750,6 +749,20 @@ int uk_vma_map(struct uk_vas *vas, __vaddr_t *vaddr, __sz len,
+ 	if (flags & UK_VMA_MAP_UNINITIALIZED)
+ 		vma->flags |= UK_VMA_FLAG_UNINITIALIZED;
+ 
++	/* Link the VMA before doing anything that can block. Dropping a
++	 * replaced file mapping and populating a new one may do I/O and thus
++	 * yield to other threads, which must not be handed the same range.
++	 */
++	vma->flags |= VMEM_VMA_FLAG_POPULATING;
++	vmem_vma_insert(vas, vma);
++
++	/* If this mapping replaces existing VMAs we now have to unmap them
++	 * before we attempt to map the new VMA because this entail changes to
++	 * the page table.
++	 */
++	if (vma_start)
++		vmem_vma_unmap_and_free_vmas(vma_start, vma_end);
++
+ 	if (flags & UK_VMA_MAP_POPULATE) {
+ 		UK_ASSERT(vma->ops->fault);
+ 
+@@ -773,13 +786,13 @@ int uk_vma_map(struct uk_vas *vas, __vaddr_t *vaddr, __sz len,
+ 			 * have an unrecoverable error and the address range
+ 			 * will be empty!
+ 			 */
+-			vmem_vma_destroy(vma);
++			vmem_vma_unlink_and_free(vma);
+ 
+ 			return rc;
+ 		}
+ 	}
+ 
+-	vmem_vma_insert(vas, vma);
++	vma->flags &= ~VMEM_VMA_FLAG_POPULATING;
+ 	vmem_vma_try_merge(vma);
+ 
+ 	*vaddr = va;
+-- 
+2.56.1
+

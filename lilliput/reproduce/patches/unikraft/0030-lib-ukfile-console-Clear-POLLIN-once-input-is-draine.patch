@@ -1,0 +1,97 @@
+From 89fba2a735a8ed92a47b34f0cc3c410aea3c8309 Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Fri, 18 Dec 2026 12:09:11 +0530
+Subject: [PATCH] lib/ukfile-console: Clear POLLIN once input is drained
+
+The flag was only cleared by a read that found nothing, so after each key the
+console still looked readable. GNU readline then waited for more input before
+redrawing: typed text stayed invisible until Enter. Clear it after every read
+unless the driver reports input left, and make virtio-console report data that
+arrived while its interrupt was off.
+---
+ drivers/virtio/console/virtio_console.c |  9 +++++----
+ lib/ukfile-console/console.c            | 23 ++++++++++++-----------
+ 2 files changed, 17 insertions(+), 15 deletions(-)
+
+diff --git a/drivers/virtio/console/virtio_console.c b/drivers/virtio/console/virtio_console.c
+index ef34a9bc..32841cc7 100644
+--- a/drivers/virtio/console/virtio_console.c
++++ b/drivers/virtio/console/virtio_console.c
+@@ -406,11 +406,12 @@ out:
+ 				       port->id, refilled, reclaimed);
+ 	}
+ 
+-	/* Re-enable the RX interrupt now that the queue is drained.
+-	 * If data arrived between the last dequeue and this enable,
+-	 * the host will fire the interrupt again immediately.
++	/* Re-enable the RX interrupt. If input is left, in the cached buffer
++	 * or in the queue (no interrupt will come for it), say so now: readers
++	 * treat the console as drained after every read.
+ 	 */
+-	virtqueue_intr_enable(port->rxq.vq);
++	if (virtqueue_intr_enable(port->rxq.vq) || port->cached_rxbuf)
++		uk_console_async_in_handle(&port->con_drv);
+ 
+ 	return (__ssz)total;
+ }
+diff --git a/lib/ukfile-console/console.c b/lib/ukfile-console/console.c
+index cda57ed0..cf388860 100644
+--- a/lib/ukfile-console/console.c
++++ b/lib/ukfile-console/console.c
+@@ -411,10 +411,10 @@ static ssize_t serial_read(const struct uk_file *f,
+  * available.  UKFD_POLLIN is not pre-set at file creation time; instead the
+  * evmon thread sets it when the driver's RX interrupt fires.
+  *
+- * UKFD_POLLIN is cleared BEFORE the actual read so the driver's in() op can
+- * safely re-arm its interrupt internally (e.g. virtqueue_intr_enable).  Any
+- * data that arrives after the drain re-triggers the interrupt, causing the
+- * evmon to set POLLIN again on the next wakeup.
++ * UKFD_POLLIN is cleared after the read unless the driver reports that input
++ * is left (it calls the async-RX callback from its in() op, or from the RX
++ * interrupt). The flag must not stay set on an empty console: GNU readline
++ * select()s after every key and only redraws the line if no more input waits.
+  */
+ static ssize_t serial_read_async(const struct uk_file *f,
+ 				 const struct iovec *iov, size_t iovcnt,
+@@ -434,6 +434,9 @@ static ssize_t serial_read_async(const struct uk_file *f,
+ 
+ 	uk_mutex_lock(&consf->mtx);
+ 
++	/* Events up to here are about input that this read consumes */
++	uk_and(&consf->pending_events, ~(__u32)UKFD_POLLIN);
++
+ 	for (size_t i = 0; i < iovcnt; i++) {
+ 		char *buf = iov[i].iov_base;
+ 		size_t len = iov[i].iov_len;
+@@ -448,10 +451,10 @@ static ssize_t serial_read_async(const struct uk_file *f,
+ 		 * has buffered right now, not necessarily the full @len.
+ 		 */
+ 		rc = uk_console_in_direct(cons, buf, len);
+-		if (rc == 0) {
++		if (!(uk_load_n(&consf->pending_events) & UKFD_POLLIN))
+ 			uk_file_event_clear(f, UKFD_POLLIN);
++		if (rc == 0)
+ 			break;
+-		}
+ 		if (unlikely(rc < 0)) {
+ 			uk_mutex_unlock(&consf->mtx);
+ 			return (ssize_t)rc;
+@@ -972,12 +975,10 @@ __noreturn static void consf_evmon_thread(void *arg __unused)
+ 			 * an ISR firing between the read and clear cannot
+ 			 * silently lose a bit.
+ 			 */
+-			events = uk_exchange_n(&consf->pending_events, 0);
+-			if (!events)
+-				continue;
+-
+ 			uk_mutex_lock(&consf->mtx);
+-			uk_file_event_set(&consf->f, events);
++			events = uk_exchange_n(&consf->pending_events, 0);
++			if (events)
++				uk_file_event_set(&consf->f, events);
+ 			uk_mutex_unlock(&consf->mtx);
+ 		}
+ 		uk_mutex_unlock(&consf_async_list_mtx);
+-- 
+2.56.1
+

@@ -4,7 +4,7 @@ Status at submission, 18 Dec 2026. Every item says what the limit is, why it exi
 
 ## 1. Hard limits (the constraints make them impossible)
 
-### 1.1 Official sign-in and authenticated use cannot work from an ordinary browser tab: both agents
+### 1.1 Official sign-in and authenticated use cannot work from an ordinary website: both agents
 
 - **What:** neither CLI can finish its official OAuth sign-in, and neither can reach the model, when the VM runs in a normal web page.
 - **Why, transport:**
@@ -31,27 +31,24 @@ Status at submission, 18 Dec 2026. Every item says what the limit is, why it exi
 
 ## 2. Possible but not built (out of time)
 
-### 2.1 Claude Code sign-in through an Isolated Web App
+### 2.1 Claude Code sign-in through an Isolated Web App: built
 
-- **Measured:** from an Isolated Web App, real TLS handshakes with `platform.claude.com` and `api.anthropic.com` work end to end, with no CORS. Claude Code's callback uses an OS-assigned port. In the guest that is 49152–65535, which the app can bind.
-- **To build:**
-  - Forward the guest's TCP to `TCPSocket`.
-  - Forward DNS through `UDPSocket`.
-  - Add a host listener for the callback port, plus a tiny relay inside the guest to Claude's `127.0.0.1` listener.
-  - Package Lilliput as an Isolated Web App.
-  - Estimate: 1–2 days.
-- **Relay measured (research/iwa-spike, experiment 2):** the IWA's listener relayed a callback request to the real Claude Code listener and returned Claude's own `400 Invalid state parameter` (client: curl). With an ordinary Chrome tab as the client, connections were accepted but no request bytes arrived. That first hop is still unproven.
-- **Open question:** Claude Code 2.1.346 hides its redirect URI behind an opaque server-side handle, so only a real sign-in shows whether Anthropic redirects to the loopback port or to the paste-a-code page. The paste flow is not allowed here.
-- **Caveat:** Isolated Web Apps are officially for managed ChromeOS and development partners. On desktop they need a developer flag. Whether that still counts as "browser-accessible" is a judgment call.
+- **State:** built. Source, data path and instructions: [`oauth-app/`](../oauth-app/).
+- **Verified on 18 Dec 2026 with a real account:** the sign-in link opened in an ordinary tab, the provider's redirect came back to `http://localhost:<port>/callback`, reached Claude Code's own listener in the guest, and Claude Code printed `Login successful.` No code was shown or pasted. The tab ended on Anthropic's "Sign in successful" page. An earlier sign-in on the same day was still valid after a fresh boot.
+- **Condition:** the page must be installed as an Isolated Web App. Those are officially for managed devices and development partners; on desktop Chrome they need a developer flag. Whether that still counts as "browser-accessible" is a judgment call, and we say so openly.
+- **The earlier open question is settled:** Claude Code 2.1.346 has two sign-in links. The one it *prints* ends on a paste-a-code page. The one it gives to the system browser (`$BROWSER`) has `redirect_uri=http://localhost:<port>/callback`. The app uses the second one.
+- **The earlier "connections arrive but no bytes do" result** was not a Direct Sockets problem. Chrome was waiting for the desktop keyring; `--password-store=basic` on the app's own profile avoids it.
+- **Speed:** the sign-in link takes one to two minutes or more to appear, and a short signed-in prompt took 7 to 9 minutes, because the CPU is emulated.
 
 ### 2.2 Streaming through the in-browser proxy
 
 - The Fetch bridge waits for the whole response body (`resp.arrayBuffer()`), holds back the status line until then, and drops error bodies (4xx/5xx). The Go proxy probably buffers small writes too.
 - It is fixable in our code, but it only matters once the guest can reach the model APIs (see 1.1).
 
-### 2.3 Interactive TUI session in the tab
+### 2.3 Interactive use in the tab
 
-- The automated checks run one command per VM and power off. A long interactive session (keyboard in, full-screen TUI out) in the tab has not been verified.
+- An interactive bash session works in the tab (echo, editing, history, Ctrl-C). Claude Code's full-screen TUI renders and takes typing on KVM; in the tab it has not been verified.
+- **No `fork()`:** the unikernel has one address space. `vfork`/`posix_spawn` work, so Claude Code can start bash, but bash can't start external programs (`ls: fork: Operation not supported`). Builtins work.
 
 ### 2.4 From-scratch QEMU-wasm rebuild
 
@@ -74,14 +71,14 @@ Implemented in `reproduce/web/persist.js`. The guest's `/root` and `/work` are k
 
 | Bug | Effect | State |
 |---|---|---|
-| 9P fid leak at unmount (Unikraft) | Occasionally a run ends "exit dirty" after correct output | Upstream fixes open (unikraft #2032/#2033); intermittent |
+| 9P fid leak at unmount (Unikraft) | Occasionally a run ends "exit dirty" after correct output | Upstream fixes open (unikraft #2032/#2033); patch 0026 removes one more cause; still intermittent (1 of 20 test runs) |
 | SQLite WAL needs writable `MAP_SHARED` mmap | Codex on a fresh home falls back or fails on its state DB under Unikraft | Kernel work not finished; documented in the Unicodex README |
 | Codex "failed to clean up stale arg0 temp dirs" warning | A harmless warning when a previous run's temp dir was restored from persistence | Cosmetic |
 
 ## 5. What does work (for contrast)
 
 - Both official, unmodified CLIs (Claude Code 2.1.346, Codex 0.174.0) boot on a 1.1 MB Unikraft kernel in QEMU compiled to WebAssembly, inside a normal Chrome tab, with no server-side execution.
-- In the tab, both reach their own authentication checks (`Not logged in`).
+- In the tab, both reach their own authentication checks (`Not logged in`). As an Isolated Web App, Claude Code completes its official sign-in.
 - Configuration and user files persist across refreshes.
 - Guest TCP/IP in the tab (virtio-net, lwIP, in-browser gVisor stack) with HTTP through Fetch.
 - A reproducible build from public sources, plus 15 upstream Unikraft/elfloader PRs from this work.

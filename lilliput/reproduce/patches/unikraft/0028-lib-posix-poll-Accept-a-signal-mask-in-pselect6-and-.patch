@@ -1,0 +1,44 @@
+From 7f2fa45570daa0943c612436c896d0b599630acc Mon Sep 17 00:00:00 2001
+From: Arav <aravlead@gmail.com>
+Date: Fri, 18 Dec 2026 11:38:44 +0530
+Subject: [PATCH] lib/posix-poll: Accept a signal mask in pselect6 and ppoll
+
+The epoll_pwait2 path below already handles it.
+---
+ lib/posix-poll/poll.c   | 4 ----
+ lib/posix-poll/select.c | 4 ----
+ 2 files changed, 8 deletions(-)
+
+diff --git a/lib/posix-poll/poll.c b/lib/posix-poll/poll.c
+index 89831b59..f671cbdc 100644
+--- a/lib/posix-poll/poll.c
++++ b/lib/posix-poll/poll.c
+@@ -46,10 +46,6 @@ int uk_sys_ppoll(struct pollfd *fds, nfds_t nfds,
+ 		return -EFAULT;
+ 	if (timeout && uk_time_spec_to_nsec(timeout) < 0)
+ 		return -EINVAL;
+-	if (unlikely(sigmask)) {
+-		uk_pr_warn_once("STUB: ppoll no sigmask support\n");
+-		return -ENOSYS;
+-	}
+ 
+ 	ef = uk_epollfile_create();
+ 	if (unlikely(!ef))
+diff --git a/lib/posix-poll/select.c b/lib/posix-poll/select.c
+index 5e4c8e48..6a59e702 100644
+--- a/lib/posix-poll/select.c
++++ b/lib/posix-poll/select.c
+@@ -100,10 +100,6 @@ int uk_sys_pselect(int nfds, fd_set *restrict readfds,
+ 		uk_pr_warn("STUB: select fd_set too small (req %d)\n", nfds);
+ 		return -EINVAL;
+ 	}
+-	if (unlikely(sigset && sigset->ss)) {
+-		uk_pr_warn_once("STUB: pselect no sigmask support\n");
+-		return -ENOSYS;
+-	}
+ 
+ 	ef = uk_epollfile_create();
+ 	if (unlikely(!ef))
+-- 
+2.56.1
+
